@@ -532,16 +532,23 @@
         return () => clearTimeout(timer);
       }, []);
 
-      // シフトデータ取得（既存スプレッドシート）
+      // シフトデータ取得
       useEffect(() => {
-        window.__shiftCallback = (response) => {
+        const SHIFT_SHEET_ID = '1wGX8J7vIkjJq5Xdxf8ulUXpFGhvbrHV6';
+        const callbackName = '__shiftCallback_' + Math.floor(Math.random() * 1000000);
+        
+        window[callbackName] = (response) => {
              try {
+                 if (!response || !response.table || !response.table.rows) return;
                  const rows = response.table.rows;
                  const parsedData = {};
                  rows.forEach(row => {
                     if (!row.c || !row.c[0]) return;
-                    const dateStr = row.c[0].f;
+                    let dateStr = row.c[0].f || '';
                     if (!dateStr) return;
+                    // フォーマットが YYYY-MM-DD か YYYY/MM/DD かを正規化
+                    dateStr = dateStr.replace(/\//g, '-');
+                    
                     const getVal = (idx) => (row.c[idx] && typeof row.c[idx].v !== 'undefined') ? String(row.c[idx].v) : '';
                     parsedData[dateStr] = {
                        M: getVal(2),
@@ -554,48 +561,47 @@
              } catch (err) {
                  console.error('Shift data parsing error:', err);
              } finally {
-                 setLoading(false); // シフトデータ完了でローディング解除
+                 setLoading(false);
+                 delete window[callbackName];
              }
         };
-        window.google = window.google || {};
-        window.google.visualization = window.google.visualization || {};
-        window.google.visualization.Query = window.google.visualization.Query || {};
-        window.google.visualization.Query.setResponse = window.__shiftCallback;
 
         const script = document.createElement('script');
-        script.src = "https://docs.google.com/spreadsheets/d/1wGX8J7vIkjJq5Xdxf8ulUXpFGhvbrHV6/gviz/tq?tqx=out:json";
-        script.onerror = () => { setLoading(false); }; // エラー時もローディング解除
+        script.src = `https://docs.google.com/spreadsheets/d/${SHIFT_SHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${callbackName}`;
+        script.onerror = () => { setLoading(false); delete window[callbackName]; };
         document.body.appendChild(script);
         return () => { if (document.body.contains(script)) document.body.removeChild(script); };
       }, []);
 
-      // ごみ収集データ取得（ローディングとは独立。スプレッドシート共有が必要）
-      // スプレッドシートID: 1mHHL_1mzgg70Rxu6XhdzsruRAz9UN4MyvP2Dnadiy70
+      // ごみ収集データ取得（別コールバックで取得）
       useEffect(() => {
         const GARBAGE_SHEET_ID = '1mHHL_1mzgg70Rxu6XhdzsruRAz9UN4MyvP2Dnadiy70';
-        const callbackName = '__garbageCallback_' + Date.now();
+        const callbackName = '__garbageCallback_' + Math.floor(Math.random() * 1000000);
 
         window[callbackName] = (response) => {
           try {
+            if (!response || !response.table || !response.table.rows) return;
             const rows = response.table.rows;
             const data = {};
             rows.forEach(row => {
               if (!row.c || !row.c[0]) return;
-              const raw = row.c[0].f; // "2026/01/05" 形式
+              const raw = row.c[0].f || row.c[0].v;
               if (!raw) return;
-              const dateKey = raw.replace(/\//g, '-'); // → "2026-01-05"
+              // "2026/01/05" → "2026-01-05"
+              const dateKey = String(raw).split(' ')[0].replace(/\//g, '-');
               const garbageType = (row.c[1] && row.c[1].v) ? String(row.c[1].v) : '';
               if (dateKey && garbageType) data[dateKey] = garbageType;
             });
             setGarbageSchedule(data);
           } catch (err) {
             console.error('Garbage data parsing error:', err);
+          } finally {
+            delete window[callbackName];
           }
-          delete window[callbackName];
         };
 
         const script = document.createElement('script');
-        script.src = `https://docs.google.com/spreadsheets/d/${GARBAGE_SHEET_ID}/gviz/tq?tqx=out:json;handler:${callbackName}&tq=select+A,B`;
+        script.src = `https://docs.google.com/spreadsheets/d/${GARBAGE_SHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${callbackName}&tq=select+A,B`;
         script.onerror = () => { delete window[callbackName]; };
         document.body.appendChild(script);
         return () => { if (document.body.contains(script)) document.body.removeChild(script); };
