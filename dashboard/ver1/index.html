@@ -28,7 +28,7 @@
 </head>
 
 <body
-  class="bg-[#F8FAFC] text-slate-800 font-sans antialiased h-screen flex flex-col overflow-hidden selection:bg-blue-200">
+  class="bg-[#F8FAFC] text-slate-800 font-sans antialiased h-[100dvh] flex flex-col overflow-hidden selection:bg-blue-200">
   <div id="root" class="h-full flex flex-col"></div>
 
   <script type="text/babel">
@@ -807,6 +807,12 @@
         setShowAddCategory(false);
       };
 
+      const handleInsertDate = () => {
+        const now = new Date();
+        const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+        setNewCategoryName(dateStr);
+      };
+
       const handleToggleCheck = (id) => {
         setShoppingItems(shoppingItems.map(item =>
           item.id === id ? { ...item, checked: !item.checked } : item
@@ -887,7 +893,13 @@
                     className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none"
                     onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
                   />
-                  <button onClick={handleAddCategory} className="bg-emerald-500 text-white px-3 py-1 rounded-lg text-xs font-bold">追加</button>
+                  <button 
+                    onClick={handleInsertDate} 
+                    className="bg-slate-100 text-slate-600 px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-200 hover:bg-slate-200 shrink-0"
+                  >
+                    📅 日付入力
+                  </button>
+                  <button onClick={handleAddCategory} className="bg-emerald-500 text-white px-3 py-1 rounded-lg text-xs font-bold shrink-0">追加</button>
                 </div>
               )}
 
@@ -1226,7 +1238,7 @@
       ];
 
       return (
-        <div className="flex flex-col h-screen bg-[#F8FAFC] w-full overflow-hidden font-sans">
+        <div className="flex flex-col h-[100dvh] bg-[#F8FAFC] w-full overflow-hidden font-sans">
           <header className="hidden md:flex bg-white/80 backdrop-blur-md shadow-sm border-b border-slate-200 px-8 py-4 justify-between items-center z-20 sticky top-0">
             <h1 className="text-2xl font-black text-slate-800 tracking-tight flex items-center gap-2">
               <span className="text-3xl">🎛️</span>
