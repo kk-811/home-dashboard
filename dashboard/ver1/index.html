@@ -26,19 +26,17 @@
     }
   </script>
   <style>
-    /* 1. iOS Safari Viewport & Scroll Fixes */
-    :root {
-      --app-height: 100%;
-    }
-    
+    /* 1. iOS 12.5.7 / Safari 12 Compatibility Fixes */
     html, body {
       margin: 0;
       padding: 0;
       width: 100vw;
       height: 100%;
+      /* Safari 12 viewport fix */
+      min-height: 100vh;
       min-height: -webkit-fill-available;
-      overflow: hidden; /* Prevent bounce at the very top level */
-      position: fixed; /* Prevent background scroll on iOS */
+      overflow: hidden;
+      position: fixed;
     }
     
     #root {
@@ -54,30 +52,52 @@
       -webkit-tap-highlight-color: transparent;
     }
 
-    /* 2. Safari Flexbox Bug Fixes */
-    /* Force children of flex-1 to honor parents boundary */
-    .flex-1 {
-      min-height: 0;
-      min-width: 0;
+    /* 2. Flexbox Gap Polyfill (Safari < 14.1) */
+    /* This polyfill ensures spacing between flex items in older Safari versions */
+    @supports not (gap: 1rem) {
+      .flex.gap-1 > * + * { margin-left: 0.25rem; }
+      .flex.gap-2 > * + * { margin-left: 0.5rem; }
+      .flex.gap-3 > * + * { margin-left: 0.75rem; }
+      .flex.gap-4 > * + * { margin-left: 1rem; }
+      .flex.gap-6 > * + * { margin-left: 1.5rem; }
+      
+      .flex-col.gap-1 > * + * { margin-top: 0.25rem; margin-left: 0 !important; }
+      .flex-col.gap-2 > * + * { margin-top: 0.5rem; margin-left: 0 !important; }
+      .flex-col.gap-3 > * + * { margin-top: 0.75rem; margin-left: 0 !important; }
+      .flex-col.gap-4 > * + * { margin-top: 1rem; margin-left: 0 !important; }
+      .flex-col.gap-6 > * + * { margin-top: 1.5rem; margin-left: 0 !important; }
+
+      /* Grid Gap (Safari 12 usually supports grid-gap, but let's be safe) */
+      .grid.gap-1 { grid-gap: 0.25rem; }
+      .grid.gap-2 { grid-gap: 0.5rem; }
+      .grid.gap-3 { grid-gap: 0.75rem; }
+      .grid.gap-4 { grid-gap: 1rem; }
+      .grid.gap-6 { grid-gap: 1.5rem; }
     }
 
-    /* 3. Robust Hide Scrollbar & Smooth Scroll */
-    .hide-scrollbar::-webkit-scrollbar {
-      display: none;
+    /* 3. Backdrop Filter Fallback (Safari < 13) */
+    @supports not (backdrop-filter: blur(1px)) {
+      .backdrop-blur-md, 
+      .backdrop-blur-xl,
+      .backdrop-blur-2xl {
+        background-color: rgba(255, 255, 255, 0.98) !important;
+      }
     }
+
+    /* 4. Performance & Scroll */
     .hide-scrollbar {
       -ms-overflow-style: none;
       scrollbar-width: none;
-      -webkit-overflow-scrolling: touch; /* Essential for smooth iOS scroll */
+      -webkit-overflow-scrolling: touch;
+    }
+    .hide-scrollbar::-webkit-scrollbar {
+      display: none;
     }
 
-    /* 4. Tab layout fix for narrow devices */
-    @media (max-width: 767px) {
-      .bottom-nav-list {
-        display: flex;
-        overflow-x: auto;
-        padding-bottom: env(safe-area-inset-bottom);
-      }
+    /* 4. Utility for better Safari 12 rendering */
+    .safari-12-fix {
+      display: block !important;
+      width: 100%;
     }
   </style>
 </head>
