@@ -625,11 +625,12 @@
       const getGarbageStyle = (type) => {
         if (!type) return null;
         const t = type.trim();
-        if (t.includes('可燃') || t.includes('燃える')) return 'bg-red-100 text-red-700 border-red-200';
-        if (t.includes('不燃') || t.includes('燃えない')) return 'bg-gray-100 text-gray-600 border-gray-200';
-        if (t.includes('プラ')) return 'bg-blue-100 text-blue-700 border-blue-200';
-        if (t.includes('資源') || t.includes('缶') || t.includes('瓶')) return 'bg-green-100 text-green-700 border-green-200';
-        if (t.includes('段ボール') || t.includes('古紙') || t.includes('紙')) return 'bg-amber-100 text-amber-700 border-amber-200';
+        // 可燃: 明るい黄色, 不燃: 青, プラ: 明るめ緑, 紙類: 暗め緑
+        if (t.includes('可燃') || t.includes('燃える')) return 'bg-yellow-300 text-yellow-900 border-yellow-400 shadow-[0_0_10px_rgba(253,224,71,0.5)]';
+        if (t.includes('不燃') || t.includes('燃えない')) return 'bg-blue-500 text-white border-blue-600 shadow-sm';
+        if (t.includes('プラ')) return 'bg-green-400 text-green-900 border-green-500 shadow-sm';
+        if (t.includes('資源') || t.includes('缶') || t.includes('瓶')) return 'bg-cyan-100 text-cyan-700 border-cyan-200';
+        if (t.includes('段ボール') || t.includes('古紙') || t.includes('紙')) return 'bg-emerald-800 text-white border-emerald-900 shadow-md';
         if (t.includes('粗大')) return 'bg-purple-100 text-purple-700 border-purple-200';
         return 'bg-teal-100 text-teal-700 border-teal-200';
       };
@@ -764,13 +765,19 @@
     // 7. Shopping List (Tabs & Flyers)
     // ==========================================
     const ShoppingListTab = () => {
+      const [categories, setCategories] = useState(['全般']);
+      const [activeCategory, setActiveCategory] = useState('全般');
       const [shoppingItems, setShoppingItems] = useState([
-        { id: 1, name: '牛乳 1L', qty: '1本', checked: false },
-        { id: 2, name: '卵 10個入', qty: '1パック', checked: true }
+        { id: 1, name: '牛乳 1L', qty: '1本', checked: false, category: '全般' },
+        { id: 2, name: '卵 10個入', qty: '1パック', checked: true, category: '全般' }
       ]);
       const [newItemName, setNewItemName] = useState('');
       const [newItemQty, setNewItemQty] = useState('');
+      const [newCategoryName, setNewCategoryName] = useState('');
+      const [showAddCategory, setShowAddCategory] = useState(false);
       const [selectedFlyer, setSelectedFlyer] = useState('hokuren');
+      
+      const [contextMenu, setContextMenu] = useState(null); // { x, y, item }
 
       const flyers = [
         { id: 'hokuren', name: 'ホクレン' },
@@ -785,10 +792,19 @@
           id: Date.now(),
           name: newItemName,
           qty: newItemQty,
-          checked: false
+          checked: false,
+          category: activeCategory
         }]);
         setNewItemName('');
         setNewItemQty('');
+      };
+
+      const handleAddCategory = () => {
+        if (!newCategoryName.trim() || categories.includes(newCategoryName)) return;
+        setCategories([...categories, newCategoryName]);
+        setActiveCategory(newCategoryName);
+        setNewCategoryName('');
+        setShowAddCategory(false);
       };
 
       const handleToggleCheck = (id) => {
@@ -801,119 +817,172 @@
         setShoppingItems(shoppingItems.filter(item => item.id !== id));
       };
 
+      const handleCopyItem = (item, targetCategory) => {
+        setShoppingItems([...shoppingItems, {
+          ...item,
+          id: Date.now() + Math.random(),
+          category: targetCategory,
+          checked: false
+        }]);
+        setContextMenu(null);
+      };
+
+      const onRightClick = (e, item) => {
+        e.preventDefault();
+        setContextMenu({
+          x: e.clientX,
+          y: e.clientY,
+          item: item
+        });
+      };
+
+      let touchTimer;
+      const onTouchStart = (e, item) => {
+        touchTimer = setTimeout(() => {
+          const touch = e.touches[0];
+          setContextMenu({ x: touch.clientX, y: touch.clientY, item: item });
+        }, 600);
+      };
+      const onTouchEnd = () => clearTimeout(touchTimer);
+
+      const filteredItems = shoppingItems.filter(item => item.category === activeCategory);
+
       return (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full p-4 md:p-6 pb-28 md:pb-6 w-full max-w-[1600px] mx-auto overflow-y-auto hide-scrollbar">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full p-3 md:p-6 pb-32 md:pb-6 w-full max-w-[1600px] mx-auto overflow-y-auto lg:overflow-hidden hide-scrollbar relative" onClick={() => setContextMenu(null)}>
           
-          {/* 左側：お買い物リスト */}
-          <div className="lg:col-span-4 h-[800px] lg:h-full bg-white rounded-3xl border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex flex-col overflow-hidden hover:shadow-[0_8px_32px_rgba(0,0,0,0.04)] transition-all">
-            <div className="p-5 border-b border-slate-100 bg-emerald-50/30 flex items-center justify-between">
-              <h2 className="text-xl font-black text-slate-800 tracking-tight flex items-center gap-2">
-                <span className="text-2xl drop-shadow-sm">🛒</span> SHOPPING LIST
-              </h2>
-            </div>
+          {/* 左側：お買い物リスト (カテゴリ機能付き) */}
+          <div className="lg:col-span-4 h-[750px] lg:h-full bg-white rounded-3xl border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex flex-col overflow-hidden relative">
             
-            <div className="p-5 flex flex-col gap-5 flex-1 overflow-hidden">
-              {/* 入力エリア */}
-              <div className="flex bg-slate-100/80 rounded-2xl p-2 gap-2 shadow-inner border border-slate-200/50">
-                <div className="flex flex-1 bg-transparent divide-x divide-slate-300/50">
-                  <input
-                    type="text"
-                    placeholder="買うもの..."
-                    value={newItemName}
-                    onChange={(e) => setNewItemName(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleAddItem()}
-                    className="w-full bg-transparent px-3 py-2 text-slate-700 font-bold focus:outline-none placeholder-slate-400 text-sm xl:text-base"
-                  />
-                  <input
-                    type="text"
-                    placeholder="個数/量"
-                    value={newItemQty}
-                    onChange={(e) => setNewItemQty(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleAddItem()}
-                    className="w-24 shrink-0 bg-transparent px-3 py-2 text-slate-700 font-bold focus:outline-none placeholder-slate-400 text-sm xl:text-base text-center"
-                  />
+            {/* リストヘッダー */}
+            <div className="p-4 border-b border-slate-100 bg-emerald-50/20 flex flex-col gap-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-black text-slate-800 tracking-tight flex items-center gap-2">
+                  <span className="text-2xl drop-shadow-sm">🛒</span> SHOPPING
+                </h2>
+                <div className="flex items-center gap-1">
+                  <select 
+                    value={activeCategory} 
+                    onChange={(e) => setActiveCategory(e.target.value)}
+                    className="bg-white border border-slate-200 rounded-lg px-2 py-1 text-xs font-bold text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                  >
+                    {categories.map(cat => <option key={cat} value={cat}>{cat}</option>)}
+                  </select>
+                  <button 
+                    onClick={(e) => { e.stopPropagation(); setShowAddCategory(!showAddCategory); }}
+                    className="w-7 h-7 rounded-lg bg-white border border-slate-200 text-emerald-600 font-bold flex items-center justify-center hover:bg-emerald-50 transition-colors"
+                  >
+                    ＋
+                  </button>
                 </div>
+              </div>
+
+              {/* 新規カテゴリ入力 */}
+              {showAddCategory && (
+                <div className="flex gap-1 animate-in slide-in-from-top-2 duration-200" onClick={e => e.stopPropagation()}>
+                  <input 
+                    type="text" 
+                    placeholder="カテゴリ名..." 
+                    value={newCategoryName}
+                    onChange={e => setNewCategoryName(e.target.value)}
+                    className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none"
+                    onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
+                  />
+                  <button onClick={handleAddCategory} className="bg-emerald-500 text-white px-3 py-1 rounded-lg text-xs font-bold">追加</button>
+                </div>
+              )}
+
+              {/* アイテム入力 */}
+              <div className="flex bg-white rounded-xl p-1.5 gap-1.5 shadow-sm border border-slate-200/60">
+                <input
+                  type="text"
+                  placeholder={`${activeCategory} に追加...`}
+                  value={newItemName}
+                  onChange={(e) => setNewItemName(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddItem()}
+                  className="flex-1 bg-transparent px-2 py-1.5 text-slate-700 font-bold focus:outline-none placeholder-slate-400 text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="個数"
+                  value={newItemQty}
+                  onChange={(e) => setNewItemQty(e.target.value)}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddItem()}
+                  className="w-14 shrink-0 bg-transparent px-1 py-1.5 text-slate-700 font-bold focus:outline-none placeholder-slate-400 text-xs text-center"
+                />
                 <button
                   onClick={handleAddItem}
                   disabled={!newItemName.trim()}
-                  className="bg-gradient-to-br from-orange-400 to-coral-500 hover:from-orange-500 hover:to-coral-600 disabled:opacity-50 disabled:cursor-not-allowed text-white w-12 rounded-xl flex items-center justify-center font-bold text-xl transition-all shadow-sm hover:shadow-md shrink-0"
-                  style={{ backgroundImage: 'linear-gradient(to bottom right, #fb923c, #fb7185)' }}
+                  className="bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white px-3 rounded-lg font-bold text-lg transition-all"
                 >
                   ＋
                 </button>
               </div>
-
-              {/* リストエリア */}
-              <div className="flex-1 overflow-y-auto hide-scrollbar flex flex-col gap-1 pr-1">
-                {shoppingItems.length === 0 ? (
-                  <div className="h-full flex items-center justify-center text-slate-400 font-bold text-sm">
-                    リストは空です
-                  </div>
-                ) : (
-                  shoppingItems.map(item => (
-                    <div
-                      key={item.id}
-                      className={`flex items-center justify-between p-3.5 rounded-2xl transition-all group ${
-                        item.checked ? 'bg-slate-50 opacity-60' : 'bg-white hover:bg-slate-50 border border-slate-100/0 hover:border-slate-100 shadow-sm'
-                      }`}
-                    >
-                      <div className="flex items-center gap-4 flex-1 overflow-hidden">
-                        <div className="flex-1 min-w-0">
-                          <p className={`font-bold text-base truncate ${item.checked ? 'text-slate-400 line-through decoration-2' : 'text-slate-700'}`}>
-                            {item.name}
-                          </p>
-                        </div>
-                        <div className="w-16 shrink-0 text-right pr-2">
-                          <p className={`font-bold text-sm ${item.checked ? 'text-slate-400 line-through' : 'text-slate-500'}`}>
-                            {item.qty}
-                          </p>
-                        </div>
+            </div>
+            
+            {/* アイテムリスト */}
+            <div className="flex-1 overflow-y-auto hide-scrollbar p-4 flex flex-col gap-2">
+              {filteredItems.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-slate-300 gap-3 opacity-60">
+                  <span className="text-4xl">🧺</span>
+                  <p className="font-bold text-xs">{activeCategory} は空です</p>
+                </div>
+              ) : (
+                filteredItems.map(item => (
+                  <div
+                    key={item.id}
+                    onContextMenu={(e) => onRightClick(e, item)}
+                    onTouchStart={(e) => onTouchStart(e, item)}
+                    onTouchEnd={onTouchEnd}
+                    className={`flex items-center justify-between p-3 rounded-xl transition-all relative select-none ${
+                      item.checked ? 'bg-slate-50 opacity-60' : 'bg-white hover:bg-slate-50 border border-slate-100 shadow-sm'
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 flex-1 overflow-hidden pointer-events-none">
+                      <div className="flex-1 min-w-0">
+                        <p className={`font-bold text-sm truncate ${item.checked ? 'text-slate-400 line-through' : 'text-slate-700'}`}>
+                          {item.name}
+                        </p>
                       </div>
-
-                      <div className="flex items-center gap-3 shrink-0 ml-2">
-                        {/* カスタムチェックボックス */}
-                        <button
-                          onClick={() => handleToggleCheck(item.id)}
-                          className={`w-7 h-7 rounded-[8px] border-2 flex items-center justify-center transition-all ${
-                            item.checked 
-                              ? 'bg-blue-500 border-blue-500 text-white' 
-                              : 'bg-white border-slate-300 text-transparent hover:border-blue-400'
-                          }`}
-                        >
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                          </svg>
-                        </button>
-                        
-                        {/* ゴミ箱 */}
-                        <button
-                          onClick={() => handleDeleteItem(item.id)}
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-red-50 hover:text-red-500 transition-colors"
-                        >
-                          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        </button>
+                      <div className="shrink-0 text-right pr-1">
+                        <p className={`font-bold text-[10px] ${item.checked ? 'text-slate-400' : 'text-slate-400'}`}>
+                          {item.qty}
+                        </p>
                       </div>
                     </div>
-                  ))
-                )}
-              </div>
+
+                    <div className="flex items-center gap-1.5 shrink-0 ml-1">
+                      <button
+                        onClick={() => handleToggleCheck(item.id)}
+                        className={`w-6 h-6 rounded-[6px] border-2 flex items-center justify-center transition-all ${
+                          item.checked ? 'bg-emerald-500 border-emerald-500 text-white' : 'bg-white border-slate-300 text-transparent hover:border-emerald-400'
+                        }`}
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}><path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" /></svg>
+                      </button>
+                      <button
+                        onClick={() => handleDeleteItem(item.id)}
+                        className="w-7 h-7 rounded-full flex items-center justify-center text-slate-300 hover:bg-red-50 hover:text-red-500 transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
+            
+            <p className="text-[9px] text-slate-400 p-3 pt-0 text-center font-medium italic">右クリック/長押しで別カテゴリへコピー</p>
           </div>
 
           {/* 右側：チラシビューア */}
-          <div className="lg:col-span-8 h-[800px] lg:h-full flex flex-col gap-4">
-            {/* スーパータブ */}
+          <div className="lg:col-span-8 h-[750px] lg:h-full flex flex-col gap-4">
             <div className="bg-white/80 backdrop-blur-md rounded-2xl p-1.5 flex gap-1 shadow-sm border border-slate-200/60 self-start shrink-0 overflow-x-auto hide-scrollbar max-w-full">
               {flyers.map(f => (
                 <button
                   key={f.id}
                   onClick={() => setSelectedFlyer(f.id)}
-                  className={`px-6 py-2.5 rounded-xl font-bold text-sm whitespace-nowrap transition-all ${
-                    selectedFlyer === f.id
-                      ? 'bg-white text-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.08)]'
-                      : 'text-slate-500 hover:text-slate-700 hover:bg-white/50'
+                  className={`px-4 py-2 rounded-xl font-bold text-xs whitespace-nowrap transition-all ${
+                    selectedFlyer === f.id ? 'bg-emerald-500 text-white shadow-md' : 'text-slate-500 hover:text-slate-700 hover:bg-white/50'
                   }`}
                 >
                   {f.name}
@@ -921,20 +990,34 @@
               ))}
             </div>
 
-            {/* チラシプレースホルダー */}
-            <div className="flex-1 bg-white rounded-3xl border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.02)] relative overflow-hidden flex flex-col items-center justify-center group hover:shadow-[0_8px_32px_rgba(0,0,0,0.04)] transition-all">
+            <div className="flex-1 bg-white rounded-3xl border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.02)] relative overflow-hidden flex flex-col items-center justify-center group">
               <div className="absolute inset-0 bg-slate-50/50 flex flex-col items-center justify-center gap-4 z-0">
-                 <div className="text-slate-300 font-extrabold text-6xl tracking-widest drop-shadow-sm group-hover:scale-105 transition-transform duration-500">
-                   チラシ
-                 </div>
-                 <p className="text-slate-400 font-medium text-sm">（※後ほどここに {flyers.find(f => f.id === selectedFlyer)?.name} のWebページが埋め込まれます）</p>
+                 <div className="text-slate-200 font-extrabold text-5xl tracking-widest uppercase">チラシ</div>
+                 <p className="text-slate-400 font-medium text-xs">（{flyers.find(f => f.id === selectedFlyer)?.name} のページが埋め込まれます）</p>
               </div>
-              
-              {/* iframe は URLが設定されたらここに配置します */}
-              {/* <iframe src={flyerUrl} className="w-full h-full absolute inset-0 z-10 border-0" /> */}
             </div>
           </div>
-          
+
+          {/* コンテキストメニュー */}
+          {contextMenu && (
+            <div 
+              className="fixed z-[100] bg-white rounded-2xl shadow-2xl border border-slate-100 py-2 w-48 animate-in fade-in zoom-in-95 duration-150"
+              style={{ left: Math.min(contextMenu.x, window.innerWidth - 200), top: Math.min(contextMenu.y, window.innerHeight - 200) }}
+              onClick={e => e.stopPropagation()}
+            >
+              <p className="text-[10px] font-bold text-slate-400 px-4 py-1 uppercase tracking-wider">移動・コピー先</p>
+              {categories.filter(c => c !== contextMenu.item.category).map(cat => (
+                <button
+                  key={cat}
+                  onClick={() => handleCopyItem(contextMenu.item, cat)}
+                  className="w-full text-left px-4 py-2 text-sm font-bold text-slate-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors"
+                >
+                  📋 {cat} へコピー
+                </button>
+              ))}
+              {categories.length <= 1 && <p className="text-xs text-slate-400 px-4 py-2 italic text-center">カテゴリを増やしてください</p>}
+            </div>
+          )}
         </div>
       );
     };
@@ -1081,7 +1164,7 @@
 
     const MainTab = ({ todosFutari, setTodosFutari, todosBeni, setTodosBeni, todosKou, setTodosKou }) => {
       return (
-        <div className="flex flex-col gap-3 md:gap-4 h-full p-3 md:p-4 lg:p-6 pb-24 md:pb-6 w-full max-w-[1600px] mx-auto overflow-y-auto md:overflow-hidden hide-scrollbar">
+        <div className="flex flex-col gap-3 md:gap-4 h-full p-3 md:p-4 lg:p-6 pb-32 md:pb-6 w-full max-w-[1600px] mx-auto overflow-y-auto md:overflow-hidden hide-scrollbar">
           
           {/* ===== モバイル: 縦一列 / デスクトップ: 横並び ===== */}
 
@@ -1195,7 +1278,7 @@
             __html: `
             .hide-scrollbar::-webkit-scrollbar { display: none; }
             .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-            .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
+            .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 1rem); }
           `}} />
         </div>
       );
@@ -1206,6 +1289,15 @@
       const [todosFutari, setTodosFutari] = useState([{id: 1, name: '家賃振り込み', checked: false}]);
       const [todosBeni, setTodosBeni] = useState([{id: 2, name: '美容室予約', checked: false}]);
       const [todosKou, setTodosKou] = useState([{id: 3, name: '書類提出', checked: true}]);
+
+      // 5分ごとに自動更新 (300,000ms)
+      useEffect(() => {
+        const refreshInterval = setInterval(() => {
+          console.log('--- 5-min Auto Refresh ---');
+          window.location.reload();
+        }, 5 * 60 * 1000);
+        return () => clearInterval(refreshInterval);
+      }, []);
 
       return (
         <AppLayout activeTab={activeTab} setActiveTab={setActiveTab}>
