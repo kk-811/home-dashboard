@@ -7,9 +7,9 @@
   <title>家庭用ダッシュボード</title>
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- React & ReactDOM -->
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- React & ReactDOM 17 (Legacy Support) -->
+  <script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
   <!-- Babel -->
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
 
@@ -99,6 +99,9 @@
       display: block !important;
       width: 100%;
     }
+    button, a, [role="button"] {
+      cursor: pointer !important;
+    }
   </style>
 </head>
 
@@ -106,7 +109,7 @@
   class="bg-[#F8FAFC] text-slate-800 font-sans antialiased selection:bg-blue-200">
   <div id="root"></div>
 
-  <script type="text/babel">
+  <script type="text/babel" data-presets="es2015,react">
     const { useState, useEffect } = React;
 
     // ==========================================
@@ -1783,8 +1786,13 @@
       );
     };
 
-    const root = ReactDOM.createRoot(document.getElementById('root'));
-    root.render(<App />);
+    try {
+      ReactDOM.render(<App />, document.getElementById('root'));
+    } catch (err) {
+      console.error(err);
+      const rootEl = document.getElementById('root');
+      rootEl.innerHTML = '<div style="padding:20px;color:red;font-weight:bold;">システム起動エラー (iOS 12互換性エラー): ' + err.message + '</div>';
+    }
   </script>
 </body>
 
