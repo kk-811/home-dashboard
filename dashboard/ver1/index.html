@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>家庭用ダッシュボード</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- React & ReactDOM -->
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <!-- Babel -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            primary: '#3b82f6',
+            secondary: '#64748b',
+          }
+        }
+      }
+    }
+  </script>
+</head>
+
+<body
+  class="bg-[#F8FAFC] text-slate-800 font-sans antialiased h-screen flex flex-col overflow-hidden selection:bg-blue-200">
+  <div id="root" class="h-full flex flex-col"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+
+    // ==========================================
+    // 1. Clock Widget
+    // ==========================================
+    const ClockWidget = () => {
+      const [time, setTime] = useState(new Date());
+
+      useEffect(() => {
+        const timer = setInterval(() => setTime(new Date()), 1000);
+        return () => clearInterval(timer);
+      }, []);
+
+      const getFormattedDate = () => {
+        const days = ['日', '月', '火', '水', '木', '金', '土'];
+        const m = time.getMonth() + 1;
+        const d = time.getDate();
+        const day = days[time.getDay()];
+        return `${m}月${d}日 (${day})`;
+      };
+
+      const getFormattedTime = () => {
+        const h = time.getHours().toString().padStart(2, '0');
+        const m = time.getMinutes().toString().padStart(2, '0');
+        return { h, m };
+      };
+
+      const { h, m } = getFormattedTime();
+
+      return (
+        <div className="bg-gradient-to-br from-indigo-500 to-indigo-700 rounded-3xl p-4 md:p-5 text-white shadow-lg h-full flex flex-col justify-center items-center hover:shadow-xl transition-all duration-300 relative overflow-hidden group">
+          <div className="relative z-10 flex flex-col items-center">
+            <p className="text-xs md:text-sm font-medium opacity-90 tracking-widest bg-white/20 px-3 py-1 rounded-full mb-1 lg:mb-2 shadow-sm backdrop-blur-sm">
+              {getFormattedDate()}
+            </p>
+            <div className="text-4xl lg:text-5xl font-black tabular-nums tracking-tighter drop-shadow-md flex items-center">
+              <span>{h}</span>
+              <span className="opacity-80 pb-1 animate-pulse mx-1">:</span>
+              <span>{m}</span>
+            </div>
+          </div>
+          <div className="absolute -bottom-8 -right-8 text-[100px] opacity-10 pointer-events-none select-none group-hover:rotate-12 transition-transform duration-700">
+            🕒
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // 2. Weather Widget (Wide, Hourly forecast)
+    // ==========================================
+    const WeatherWidget = () => {
+      const [weather, setWeather] = useState(null);
+      const [loading, setLoading] = useState(true);
+
+      const apiUrl = 'https://api.open-meteo.com/v1/forecast?latitude=43.1907&longitude=141.0023&daily=weathercode,temperature_2m_max,temperature_2m_min&hourly=temperature_2m,precipitation_probability,weathercode&current_weather=true&timezone=Asia%2FTokyo';
+
+      const getWeatherCondition = (code) => {
+        if (code === 0) return { text: '快晴', icon: '☀️' };
+        if (code === 1 || code === 2 || code === 3) return { text: '晴/曇', icon: '🌤️' };
+        if (code === 45 || code === 48) return { text: '霧', icon: '🌫️' };
+        if (code >= 51 && code <= 55) return { text: '霧雨', icon: '🌦️' };
+        if (code >= 61 && code <= 65) return { text: '雨', icon: '☔' };
+        if (code >= 71 && code <= 77) return { text: '雪', icon: '⛄' };
+        if (code >= 80 && code <= 82) return { text: 'にわか雨', icon: '☔' };
+        if (code >= 85 && code <= 86) return { text: '雪雨', icon: '⛄' };
+        if (code >= 95) return { text: '雷雨', icon: '⚡' };
+        return { text: '不明', icon: '☁️' };
+      };
+
+      useEffect(() => {
+        fetch(apiUrl)
+          .then(res => res.json())
+          .then(data => {
+            if (data && data.daily && data.hourly && data.current_weather) {
+              const currentCode = data.current_weather.weathercode;
+              const condition = getWeatherCondition(currentCode);
+
+              const now = new Date();
+              const hourlyTimes = data.hourly.time;
+              
+              const todayStr = now.toISOString().split('T')[0];
+              // Use local timezone for exact date calculation
+              const yyyy = now.getFullYear();
+              const mm = String(now.getMonth() + 1).padStart(2, '0');
+              const dd = String(now.getDate()).padStart(2, '0');
+              const localTodayStr = `${yyyy}-${mm}-${dd}`;
+
+              const tomorrow = new Date(now);
+              tomorrow.setDate(tomorrow.getDate() + 1);
+              const tmYyyy = tomorrow.getFullYear();
+              const tmMm = String(tomorrow.getMonth() + 1).padStart(2, '0');
+              const tmDd = String(tomorrow.getDate()).padStart(2, '0');
+              const localTomorrowStr = `${tmYyyy}-${tmMm}-${tmDd}`;
+              
+              const todayForecast = [];
+              const tomorrowForecast = [];
+              
+              for (let i = 0; i < hourlyTimes.length; i++) {
+                 const t = new Date(hourlyTimes[i]);
+                 const tDateStr = hourlyTimes[i].split('T')[0];
+                 const hourItem = {
+                     time: `${t.getHours()}時`,
+                     temp: Math.round(data.hourly.temperature_2m[i]),
+                     pop: data.hourly.precipitation_probability[i] || 0,
+                     icon: getWeatherCondition(data.hourly.weathercode[i]).icon,
+                     isPast: t < now
+                 };
+                 // 6時から23時を取得
+                 if (tDateStr === localTodayStr && t.getHours() >= 6) {
+                    todayForecast.push(hourItem);
+                 } else if (tDateStr === localTomorrowStr && t.getHours() >= 6) {
+                    tomorrowForecast.push(hourItem);
+                 }
+              }
+
+              setWeather({
+                conditionText: condition.text,
+                icon: condition.icon,
+                high: Math.round(data.daily.temperature_2m_max[0]),
+                low: Math.round(data.daily.temperature_2m_min[0]),
+                currentTemp: Math.round(data.current_weather.temperature),
+                todayHourly: todayForecast,
+                tomorrowHourly: tomorrowForecast
+              });
+            }
+            setLoading(false);
+          })
+          .catch(err => {
+            console.error(err);
+            setLoading(false);
+          });
+      }, []);
+
+      return (
+        <div className="bg-gradient-to-br from-blue-400 to-cyan-500 rounded-3xl p-6 text-white shadow-lg h-full flex flex-col md:flex-row hover:shadow-xl transition-all duration-300 relative overflow-hidden gap-6">
+
+          <div className="flex flex-col justify-between shrink-0 relative z-10 w-full md:w-48 lg:w-56 h-full border-b md:border-b-0 md:border-r border-white/20 pb-4 md:pb-0 md:pr-6">
+            <div className="flex justify-between items-center w-full mb-2">
+              <div>
+                <h2 className="text-xl md:text-2xl font-bold opacity-90 truncate">小樽</h2>
+                <p className="text-xs opacity-75">現在の天気</p>
+              </div>
+              <div className="text-5xl md:text-4xl drop-shadow-md">
+                {loading ? '☁️' : weather?.icon}
+              </div>
+            </div>
+
+            <div className="mt-auto">
+              {loading ? (
+                <div className="animate-pulse space-y-2">
+                  <div className="h-8 bg-white/20 rounded w-24"></div>
+                </div>
+              ) : weather ? (
+                <>
+                  <div className="text-4xl lg:text-5xl font-extrabold tracking-tight drop-shadow-md flex items-end gap-2 shrink-0">
+                    {weather.currentTemp}° <span className="text-lg lg:text-xl font-medium opacity-90 mb-1 leading-tight">{weather.conditionText}</span>
+                  </div>
+                  <div className="flex gap-4 mt-2 text-sm opacity-90 font-medium bg-white/10 w-max px-3 py-1 rounded-full backdrop-blur-sm">
+                    <span className="text-red-100 font-bold">最高 {weather.high}°</span>
+                    <span className="text-blue-100 font-bold">最低 {weather.low}°</span>
+                  </div>
+                </>
+              ) : (
+                <div className="text-sm">データ取得失敗</div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex-1 flex flex-col gap-3 overflow-y-auto hide-scrollbar relative z-10 pr-2">
+            {loading ? (
+              <div className="w-full h-full bg-white/10 rounded-2xl animate-pulse"></div>
+            ) : (
+              <>
+                <div className="flex flex-col gap-1.5 shrink-0">
+                  <div className="flex items-center px-1 py-0.5 sticky left-0 z-20 w-max">
+                    <span className="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-md backdrop-blur-sm shadow-sm text-white border border-white/10">今日</span>
+                  </div>
+                  <div className="flex gap-2.5 overflow-x-auto hide-scrollbar pb-1 pt-1 opacity-90">
+                    {weather?.todayHourly?.map((h, i) => (
+                      <div key={i} className={`flex flex-col items-center justify-center min-w-[65px] md:min-w-[75px] ${h.isPast ? 'bg-white/5 opacity-40' : 'bg-white/10 hover:bg-white/20'} transition-colors cursor-default rounded-2xl p-2 shrink-0 backdrop-blur-sm border border-white/5`}>
+                        <span className="text-[10px] opacity-80 mb-1 font-medium">{h.time}</span>
+                        <span className="text-xl mb-1.5 drop-shadow-sm scale-110">{h.icon}</span>
+                        <div className="flex items-end gap-1">
+                          <span className="font-bold text-base leading-none">{h.temp}°</span>
+                        </div>
+                        <div className="flex items-center gap-0.5 mt-1 bg-blue-900/30 px-1.5 py-0.5 rounded-md">
+                          <span className="text-[8px] text-blue-200">☔</span>
+                          <span className="text-[9px] text-blue-100 font-bold">{h.pop}%</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1.5 shrink-0 mt-1">
+                  <div className="flex items-center px-1 py-0.5 sticky left-0 z-20 w-max">
+                    <span className="text-[10px] font-bold bg-white/20 px-2 py-0.5 rounded-md backdrop-blur-sm shadow-sm text-white border border-white/10">明日</span>
+                  </div>
+                  <div className="flex gap-2.5 overflow-x-auto hide-scrollbar pb-1 pt-1 opacity-90">
+                    {weather?.tomorrowHourly?.map((h, i) => (
+                      <div key={i} className="flex flex-col items-center justify-center min-w-[65px] md:min-w-[75px] bg-white/10 hover:bg-white/20 transition-colors cursor-default rounded-2xl p-2 shrink-0 backdrop-blur-sm border border-white/5">
+                        <span className="text-[10px] opacity-80 mb-1 font-medium">{h.time}</span>
+                        <span className="text-xl mb-1.5 drop-shadow-sm scale-110">{h.icon}</span>
+                        <div className="flex items-end gap-1">
+                          <span className="font-bold text-base leading-none">{h.temp}°</span>
+                        </div>
+                        <div className="flex items-center gap-0.5 mt-1 bg-blue-900/30 px-1.5 py-0.5 rounded-md">
+                          <span className="text-[8px] text-blue-200">☔</span>
+                          <span className="text-[9px] text-blue-100 font-bold">{h.pop}%</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="absolute -bottom-10 -right-10 text-[200px] opacity-5 pointer-events-none select-none mix-blend-overlay">
+            {loading ? '☁️' : weather?.icon}
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // 3. エアコン（仮）プレースホルダー
+    // ==========================================
+    const AirconditionerWidget = () => {
+      return (
+        <div className="bg-white rounded-3xl p-4 shadow-sm border border-slate-100 h-full flex flex-col hover:border-sky-200 transition-colors">
+          <h2 className="text-sm font-bold text-slate-700 mb-2 flex items-center gap-1.5 px-1">
+            <span className="text-sky-500">❄️</span> エアコン（仮）
+          </h2>
+          <div className="flex-1 flex flex-col items-center justify-center gap-3 text-slate-400">
+            <div className="text-4xl opacity-30">🌡️</div>
+            <p className="text-xs font-bold text-center">今後開発予定</p>
+            <p className="text-[10px] text-center opacity-70">エアコン制御・温度管理<br/>機能をここに追加します</p>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // 4. JR Transit Timetable (JR Asari)
+    // ==========================================
+    const TrainTimetable = () => {
+      const url = "https://jrhokkaidonorikae.com/ekihatsu/ekihatsu.php?node=%E6%9C%9D%E9%87%8C&linename=%EF%BC%AA%EF%BC%B2%E5%87%BD%E9%A4%A8%E6%9C%AC%E7%B7%9A&directionname=%E6%B1%9F%E5%88%A5%E3%83%BB%E5%B2%A9%E8%A6%8B%E6%B2%A2&next_node_id=4204&directionname2=%E5%B0%8F%E6%A8%BD%E3%83%BB%E5%80%B6%E7%9F%A5%E5%AE%89%7C4202";
+      return (
+        <div className="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden h-full flex flex-col hover:border-blue-300 transition-colors">
+          <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center z-10">
+            <h2 className="text-base font-bold text-slate-700 flex items-center gap-2">
+              <span className="text-blue-500 text-lg">🚆</span> JR 朝里駅 時刻表
+            </h2>
+          </div>
+          <div className="flex-1 relative bg-slate-50">
+            {/* Placeholder message behind the iframe in case it fails */}
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-xs p-6 text-center z-0 gap-2">
+              <p>JR時刻表を表示しています。</p>
+              <p className="opacity-70 text-[10px]">※表示されない場合は「Ignore X-Frame Headers」拡張機能をONにしてください。</p>
+            </div>
+            <iframe
+              className="w-full h-full border-0 absolute inset-0 z-10"
+              src={url}
+              sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+            ></iframe>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // 5. Bus Transit Timetable (Chuo Bus)
+    // ==========================================
+    const BusTimetable = () => {
+      const stops = [
+        { id: '00300196', name: '小樽自動車学校前' },
+        { id: '00300393', name: '新光(高速バス)' }
+      ];
+      const [selectedStopId, setSelectedStopId] = useState(stops[0].id);
+      
+      const url = `https://transfer.navitime.biz/chuo-bus/pc/diagram/BusCourseSearch?busstopId=${selectedStopId}`;
+      
+      return (
+        <div className="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden h-full flex flex-col hover:border-orange-300 transition-colors">
+          <div className="p-3 md:p-4 border-b border-slate-100 bg-slate-50/50 flex flex-col xl:flex-row justify-between xl:items-center gap-2 z-10">
+            <h2 className="text-base font-bold text-slate-700 flex items-center gap-2 shrink-0">
+              <span className="text-orange-500 text-lg">🚌</span> バス時刻表
+            </h2>
+            <select 
+              value={selectedStopId} 
+              onChange={(e) => setSelectedStopId(e.target.value)}
+              className="text-xs md:text-sm border border-slate-300 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-orange-300 text-slate-700 bg-white"
+            >
+              {stops.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+          <div className="flex-1 relative bg-slate-50">
+            {/* Placeholder message */}
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-xs p-6 text-center z-0 gap-2">
+              <p>バス時刻表を表示しています。</p>
+              <p className="opacity-70 text-[10px]">※表示されない場合は「Ignore X-Frame Headers」拡張機能をONにしてください。</p>
+            </div>
+            <iframe
+              className="w-full h-full border-0 absolute inset-0 z-10"
+              src={url}
+              sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+            ></iframe>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // 6. Calendar (TimeTree ログイン状態共有)
+    // ==========================================
+    const TimeTreeCalendar = () => {
+      return (
+        <div className="bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden h-full flex flex-col hover:border-blue-200 transition-colors">
+          <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex justify-between items-center z-10">
+            <h2 className="text-lg font-bold text-slate-700 flex items-center gap-2">
+              <span className="text-blue-500 text-xl">📅</span> 家族カレンダー (TimeTree)
+            </h2>
+          </div>
+          <div className="flex-1 bg-slate-50 relative min-h-[500px]">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-slate-400 text-sm p-6 text-center z-0 gap-3">
+              <div className="text-4xl opacity-50">🗓️</div>
+              <p>TimeTreeカレンダーを表示しています。</p>
+              <p className="text-xs opacity-70 border border-slate-200 p-2 rounded-lg mt-2 inline-block">
+                表示エラーになる場合は、ブラウザの<br />「Ignore X-Frame Headers」拡張機能をONにしてください。
+              </p>
+            </div>
+            <iframe
+              className="w-full h-full relative z-10"
+              src="https://timetreeapp.com/"
+              frameBorder="0"
+              allowFullScreen
+            ></iframe>
+          </div>
+        </div>
+      );
+    };
+
+    // ==========================================
+    // Tabs & Layout
+    // ==========================================
+
+    // ==========================================
+    // 8. TODO List (3 Columns)
+    // ==========================================
+    const TodoColumn = ({ title, todos, setTodos, inputName, setInputName }) => {
+      const handleAdd = () => {
+        if (!inputName.trim()) return;
+        setTodos([...todos, {
+          id: Date.now() + Math.random(),
+          name: inputName,
+          checked: false
+        }]);
+        setInputName('');
+      };
+
+      const handleToggle = (id) => {
+        setTodos(todos.map(t => t.id === id ? { ...t, checked: !t.checked } : t));
+      };
+
+      const handleDelete = (id) => {
+        setTodos(todos.filter(t => t.id !== id));
+      };
+
+      return (
+        <div className="bg-white rounded-3xl border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex flex-col h-full overflow-hidden hover:shadow-[0_8px_32px_rgba(0,0,0,0.04)] transition-all">
+          <div className="p-4 border-b border-slate-100 text-center">
+            <h3 className="text-xl font-black text-slate-800 tracking-tight">{title}</h3>
+          </div>
+          
+          <div className="p-4 flex flex-col gap-4 flex-1 overflow-hidden">
+            {/* 入力エリア */}
+            <div className="flex bg-slate-100/80 rounded-2xl p-1.5 gap-1 shadow-inner border border-slate-200/50">
+              <input
+                type="text"
+                placeholder="タスクを入力..."
+                value={inputName}
+                onChange={(e) => setInputName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && handleAdd()}
+                className="flex-1 bg-transparent px-3 py-2 text-slate-700 font-bold focus:outline-none placeholder-slate-400 text-sm"
+              />
+              <button
+                onClick={handleAdd}
+                disabled={!inputName.trim()}
+                className="bg-gradient-to-br from-orange-400 to-coral-500 hover:from-orange-500 hover:to-coral-600 disabled:opacity-50 disabled:cursor-not-allowed text-white w-10 h-10 rounded-xl flex items-center justify-center font-bold text-xl transition-all shadow-sm hover:shadow-md shrink-0"
+                style={{ backgroundImage: 'linear-gradient(to bottom right, #fb923c, #fb7185)' }}
+              >
+                ＋
+              </button>
+            </div>
+
+            {/* リストエリア */}
+            <div className="flex-1 overflow-y-auto hide-scrollbar flex flex-col gap-1 pr-1">
+              {todos.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-slate-400 font-bold text-sm">
+                  タスクはありません
+                </div>
+              ) : (
+                todos.map(item => (
+                  <div
+                    key={item.id}
+                    className={`flex items-center justify-between py-2 px-1 transition-all group border-b border-slate-50 last:border-0 ${item.checked ? 'opacity-50' : ''}`}
+                  >
+                    <div className="flex-1 min-w-0 pr-3">
+                      <p className={`font-bold text-sm truncate ${item.checked ? 'text-slate-400 line-through decoration-2' : 'text-slate-700'}`}>
+                        {item.name}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        onClick={() => handleToggle(item.id)}
+                        className={`w-6 h-6 rounded-[6px] border-2 flex items-center justify-center transition-all ${
+                          item.checked 
+                            ? 'bg-blue-500 border-blue-500 text-white' 
+                            : 'bg-white border-slate-300 text-transparent hover:border-blue-400'
+                        }`}
+                      >
+                        <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      </button>
+                      
+                      <button
+                        onClick={() => handleDelete(item.id)}
+                        className="w-7 h-7 rounded-full flex items-center justify-center text-slate-400 hover:bg-red-50 hover:text-red-500 transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                      </button>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      );
+    };
+
+    const TodoListTab = ({ todosFutari, setTodosFutari, todosBeni, setTodosBeni, todosKou, setTodosKou }) => {
+      const [inputFutari, setInputFutari] = useState('');
+      const [inputBeni, setInputBeni] = useState('');
+      const [inputKou, setInputKou] = useState('');
+
+      return (
+         <div className="flex flex-col gap-6 h-full p-4 md:p-6 pb-28 md:pb-6 w-full max-w-[1200px] mx-auto overflow-hidden">
+            <h2 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight text-center mt-2 shrink-0">TODO LIST</h2>
+            
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 flex-1 min-h-0 pb-4 overflow-y-auto hide-scrollbar md:overflow-hidden">
+               <TodoColumn title="ふたり" todos={todosFutari} setTodos={setTodosFutari} inputName={inputFutari} setInputName={setInputFutari} />
+               <TodoColumn title="紅" todos={todosBeni} setTodos={setTodosBeni} inputName={inputBeni} setInputName={setInputBeni} />
+               <TodoColumn title="康" todos={todosKou} setTodos={setTodosKou} inputName={inputKou} setInputName={setInputKou} />
+            </div>
+         </div>
+      );
+    };
+
+    const WeeklyCalendarWidget = () => {
+      const [shiftSchedule, setShiftSchedule] = useState(null);
+      const [garbageSchedule, setGarbageSchedule] = useState(null);
+      const [loading, setLoading] = useState(true);
+      const [selectedDate, setSelectedDate] = useState(null);
+      const [weekOffset, setWeekOffset] = useState(0); // 0 = 今週, 1 = 来週, -1 = 先週
+
+      const getWeekDates = (offset) => {
+        const today = new Date();
+        const dayOfWeek = today.getDay(); // 0 is Sunday
+        const sun = new Date(today);
+        sun.setDate(today.getDate() - dayOfWeek + offset * 7);
+        
+        const dates = [];
+        for (let i = 0; i < 7; i++) {
+            const d = new Date(sun);
+            d.setDate(sun.getDate() + i);
+            const yyyy = d.getFullYear();
+            const mm = String(d.getMonth() + 1).padStart(2, '0');
+            const dd = String(d.getDate()).padStart(2, '0');
+            dates.push({
+                dateStr: `${yyyy}-${mm}-${dd}`,
+                displayStr: `${d.getMonth() + 1}/${d.getDate()}`
+            });
+        }
+        return dates;
+      };
+
+      const weekDates = getWeekDates(weekOffset);
+
+      // シフトデータ取得（既存スプレッドシート）
+      useEffect(() => {
+        window.__shiftCallback = (response) => {
+             try {
+                 const rows = response.table.rows;
+                 const parsedData = {};
+                 rows.forEach(row => {
+                    if (!row.c || !row.c[0]) return;
+                    const dateStr = row.c[0].f;
+                    if (!dateStr) return;
+                    const getVal = (idx) => (row.c[idx] && typeof row.c[idx].v !== 'undefined') ? String(row.c[idx].v) : '';
+                    parsedData[dateStr] = {
+                       M: getVal(2),
+                       S: getVal(3),
+                       O: getVal(4),
+                       C: getVal(5)
+                    };
+                 });
+                 setShiftSchedule(parsedData);
+             } catch (err) {
+                 console.error('Shift data parsing error:', err);
+             }
+        };
+        window.google = window.google || {};
+        window.google.visualization = window.google.visualization || {};
+        window.google.visualization.Query = window.google.visualization.Query || {};
+        window.google.visualization.Query.setResponse = window.__shiftCallback;
+
+        const script = document.createElement('script');
+        script.src = "https://docs.google.com/spreadsheets/d/1wGX8J7vIkjJq5Xdxf8ulUXpFGhvbrHV6/gviz/tq?tqx=out:json";
+        script.onerror = () => { console.error('Failed to load shift JSONP'); };
+        document.body.appendChild(script);
+        return () => { if (document.body.contains(script)) document.body.removeChild(script); };
+      }, []);
+
+      // ごみ収集データ取得（新スプレッドシート: 1mHHL_1mzgg70Rxu6XhdzsruRAz9UN4MyvP2Dnadiy70）
+      useEffect(() => {
+        const GARBAGE_SHEET_ID = '1mHHL_1mzgg70Rxu6XhdzsruRAz9UN4MyvP2Dnadiy70';
+        const callbackName = '__garbageCallback_' + Date.now();
+
+        window[callbackName] = (response) => {
+          try {
+            const rows = response.table.rows;
+            const data = {};
+            rows.forEach(row => {
+              if (!row.c || !row.c[0]) return;
+              // v は Date オブジェクトのシリアル。f は "2026/01/05" 形式
+              const raw = row.c[0].f;
+              if (!raw) return;
+              // "2026/01/05" → "2026-01-05" に変換
+              const dateKey = raw.replace(/\//g, '-');
+              const garbageType = (row.c[1] && row.c[1].v) ? String(row.c[1].v) : '';
+              if (dateKey && garbageType) {
+                data[dateKey] = garbageType;
+              }
+            });
+            setGarbageSchedule(data);
+            setLoading(false);
+          } catch (err) {
+            console.error('Garbage data parsing error:', err);
+            setLoading(false);
+          }
+          delete window[callbackName];
+        };
+
+        const script = document.createElement('script');
+        // tq で SELECT A,B してコールバック指定
+        script.src = `https://docs.google.com/spreadsheets/d/${GARBAGE_SHEET_ID}/gviz/tq?tqx=out:json;handler:${callbackName}&tq=select+A,B`;
+        script.onerror = () => { setLoading(false); delete window[callbackName]; };
+        document.body.appendChild(script);
+        return () => { if (document.body.contains(script)) document.body.removeChild(script); };
+      }, []);
+
+      const persons = [
+        { id: 'beni', name: '紅衣', match: '津田' },
+        { id: 'kou', name: '康太', match: '河原' }
+      ];
+
+      const getRoleForPerson = (dailyData, matchStr) => {
+         if (!dailyData) return null;
+         if (dailyData.M.includes(matchStr)) return { text: 'メイン', color: 'bg-red-100 text-red-700 border-red-200' };
+         if (dailyData.S.includes(matchStr)) return { text: 'サブ', color: 'bg-blue-100 text-blue-700 border-blue-200' };
+         if (dailyData.O.includes(matchStr)) return { text: 'オペ', color: 'bg-orange-100 text-orange-700 border-orange-200' };
+         if (dailyData.C.includes(matchStr)) return { text: 'センター', color: 'bg-purple-100 text-purple-700 border-purple-200' };
+         return null;
+      };
+
+      // ごみ種別ごとの色
+      const getGarbageStyle = (type) => {
+        if (!type) return null;
+        const t = type.trim();
+        if (t.includes('可燃') || t.includes('燃える')) return 'bg-red-100 text-red-700 border-red-200';
+        if (t.includes('不燃') || t.includes('燃えない')) return 'bg-gray-100 text-gray-600 border-gray-200';
+        if (t.includes('プラ')) return 'bg-blue-100 text-blue-700 border-blue-200';
+        if (t.includes('資源') || t.includes('缶') || t.includes('瓶')) return 'bg-green-100 text-green-700 border-green-200';
+        if (t.includes('段ボール') || t.includes('古紙') || t.includes('紙')) return 'bg-amber-100 text-amber-700 border-amber-200';
+        if (t.includes('粗大')) return 'bg-purple-100 text-purple-700 border-purple-200';
+        return 'bg-teal-100 text-teal-700 border-teal-200';
+      };
+
+      const daysLabels = ['日', '月', '火', '水', '木', '金', '土'];
+      const weekLabel = weekOffset === 0 ? '今週' : weekOffset === 1 ? '来週' : weekOffset === -1 ? '先週' : `${weekOffset > 0 ? '+' : ''}${weekOffset}週`;
+
+      return (
+        <div className="bg-white rounded-3xl p-4 lg:p-5 shadow-sm border border-slate-100 h-full flex flex-col hover:border-blue-200 transition-colors relative">
+           {/* ヘッダー */}
+           <div className="flex items-center justify-between mb-3 px-1 shrink-0">
+             <h2 className="text-sm lg:text-base font-bold text-slate-700 flex items-center gap-2">
+               <span className="text-blue-500">📅</span> 週間カレンダー
+             </h2>
+             <div className="flex items-center gap-2">
+               <button onClick={() => setWeekOffset(w => w - 1)} className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold transition-colors text-sm">‹</button>
+               <span className={`text-[11px] font-bold px-3 py-1 rounded-full border ${ weekOffset === 0 ? 'bg-blue-50 text-blue-600 border-blue-200' : 'bg-slate-100 text-slate-500 border-slate-200'}`}>{weekLabel}　{weekDates[0].displayStr} - {weekDates[6].displayStr}</span>
+               <button onClick={() => setWeekOffset(w => w + 1)} className="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 flex items-center justify-center text-slate-600 font-bold transition-colors text-sm">›</button>
+               {weekOffset !== 0 && <button onClick={() => setWeekOffset(0)} className="text-[10px] text-blue-500 hover:text-blue-700 font-bold transition-colors">今週へ</button>}
+             </div>
+           </div>
+           
+           <div className="flex-1 overflow-x-auto overflow-y-auto hide-scrollbar bg-slate-50/50 rounded-2xl border border-slate-100 p-2 lg:p-3">
+             {loading ? (
+               <div className="flex items-center justify-center h-full text-slate-400 text-sm animate-pulse">読み込み中...</div>
+             ) : (
+               <div className="w-full min-w-[420px]">
+                 <table className="w-full text-center border-collapse">
+                   <thead>
+                     <tr>
+                       <th className="p-2 border-b-2 border-slate-200 w-12 text-left text-[10px] font-bold text-slate-400 pl-2">行</th>
+                       {weekDates.map((d, i) => {
+                          const localToday = new Date();
+                          const todayStr = `${localToday.getFullYear()}-${String(localToday.getMonth()+1).padStart(2,'0')}-${String(localToday.getDate()).padStart(2,'0')}`;
+                          const isToday = d.dateStr === todayStr;
+                          const isWeekend = i === 0 || i === 6;
+                          return (
+                              <th 
+                                key={d.dateStr} 
+                                onClick={() => setSelectedDate(d.dateStr)}
+                                className={`p-2 border-b-2 border-slate-200 cursor-pointer hover:bg-slate-100 transition-colors ${ isToday ? 'bg-blue-100/60 rounded-t-xl border-blue-300' : ''}`}
+                                title="クリックで詳細を表示"
+                              >
+                                <div className={`text-xs font-bold ${ isToday ? 'text-blue-700' : isWeekend ? 'text-red-400' : 'text-slate-600'}`}>{d.displayStr}</div>
+                                <div className={`text-[9px] mt-0.5 ${ isToday ? 'text-blue-400 font-bold' : isWeekend ? 'text-red-300' : 'text-slate-400'}`}>({daysLabels[i]})</div>
+                              </th>
+                          )
+                       })}
+                     </tr>
+                   </thead>
+                   <tbody>
+                     {/* シフト行 */}
+                     {persons.map(person => (
+                       <tr key={person.id} className="hover:bg-white/80 transition-colors">
+                         <td className="py-2 px-2 text-xs font-black text-slate-600 border-r border-slate-200 text-left whitespace-nowrap">{person.name}</td>
+                         {weekDates.map((d, i) => {
+                            const dailyData = shiftSchedule && shiftSchedule[d.dateStr];
+                            const role = getRoleForPerson(dailyData, person.match);
+                            const localToday = new Date();
+                            const todayStr = `${localToday.getFullYear()}-${String(localToday.getMonth()+1).padStart(2,'0')}-${String(localToday.getDate()).padStart(2,'0')}`;
+                            const isToday = d.dateStr === todayStr;
+                            return (
+                              <td key={d.dateStr} className={`py-2 px-1 ${ isToday ? 'bg-blue-50/30' : ''}`}>
+                                 {role ? (
+                                    <div className={`text-[10px] lg:text-xs font-bold px-2 py-1 rounded-lg border ${role.color} whitespace-nowrap shadow-sm mx-auto inline-block`}>
+                                       {role.text}
+                                    </div>
+                                 ) : (
+                                    <div className="text-slate-200 text-lg">-</div>
+                                 )}
+                              </td>
+                            );
+                         })}
+                       </tr>
+                     ))}
+                     {/* ごみ行 */}
+                     <tr className="hover:bg-white/80 transition-colors border-t-2 border-slate-200">
+                       <td className="py-2 px-2 text-xs font-black text-green-700 border-r border-slate-200 text-left whitespace-nowrap flex items-center gap-1">♻️ごみ</td>
+                       {weekDates.map((d, i) => {
+                          const gType = garbageSchedule && garbageSchedule[d.dateStr];
+                          const localToday = new Date();
+                          const todayStr = `${localToday.getFullYear()}-${String(localToday.getMonth()+1).padStart(2,'0')}-${String(localToday.getDate()).padStart(2,'0')}`;
+                          const isToday = d.dateStr === todayStr;
+                          const style = getGarbageStyle(gType);
+                          return (
+                            <td key={d.dateStr} className={`py-2 px-1 ${ isToday ? 'bg-blue-50/30' : ''}`}>
+                              {gType ? (
+                                <div className={`text-[10px] font-bold px-1.5 py-1 rounded-lg border ${style} whitespace-nowrap shadow-sm mx-auto inline-block`}>
+                                  {gType}
+                                </div>
+                              ) : (
+                                <div className="text-slate-200 text-sm">-</div>
+                              )}
+                            </td>
+                          );
+                       })}
+                     </tr>
+                   </tbody>
+                 </table>
+               </div>
+             )}
+           </div>
+
+           {/* 日付詳細ポップアップ */}
+           {selectedDate && shiftSchedule && shiftSchedule[selectedDate] && (
+             <div className="absolute inset-0 z-20 bg-slate-800/20 backdrop-blur-sm rounded-3xl flex items-center justify-center p-4" onClick={() => setSelectedDate(null)}>
+                <div className="bg-white rounded-2xl p-5 shadow-xl border border-slate-100 w-full max-w-[280px]" onClick={e => e.stopPropagation()}>
+                   <div className="flex justify-between items-center mb-4 border-b border-slate-100 pb-2">
+                     <h3 className="font-bold text-slate-700 text-sm">🗓️ {selectedDate.slice(5).replace('-','/')} の詳細</h3>
+                     <button onClick={() => setSelectedDate(null)} className="text-slate-400 hover:text-slate-600 font-bold">✕</button>
+                   </div>
+                   <div className="flex flex-col gap-3 text-xs">
+                     <div className="flex justify-between items-center"><span className="bg-red-100 text-red-700 px-2 py-0.5 rounded font-bold w-16 text-center">メイン</span><span className="font-medium text-slate-700 truncate ml-2">{shiftSchedule[selectedDate].M || '-'}</span></div>
+                     <div className="flex justify-between items-center"><span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded font-bold w-16 text-center">サブ</span><span className="font-medium text-slate-700 truncate ml-2">{shiftSchedule[selectedDate].S || '-'}</span></div>
+                     <div className="flex justify-between items-center"><span className="bg-orange-100 text-orange-700 px-2 py-0.5 rounded font-bold w-16 text-center">オペ</span><span className="font-medium text-slate-700 truncate ml-2">{shiftSchedule[selectedDate].O || '-'}</span></div>
+                     <div className="flex justify-between items-center"><span className="bg-purple-100 text-purple-700 px-2 py-0.5 rounded font-bold w-16 text-center">センター</span><span className="font-medium text-slate-700 truncate ml-2">{shiftSchedule[selectedDate].C || '-'}</span></div>
+                     {garbageSchedule && garbageSchedule[selectedDate] && (
+                       <div className="flex justify-between items-center border-t border-slate-100 pt-2">
+                         <span className="bg-green-100 text-green-700 px-2 py-0.5 rounded font-bold w-16 text-center">ごみ</span>
+                         <span className="font-medium text-slate-700 truncate ml-2">{garbageSchedule[selectedDate]}</span>
+                       </div>
+                     )}
+                   </div>
+                </div>
+             </div>
+           )}
+        </div>
+      );
+    };
+
+    // ==========================================
+    // 7. Shopping List (Tabs & Flyers)
+    // ==========================================
+    const ShoppingListTab = () => {
+      const [shoppingItems, setShoppingItems] = useState([
+        { id: 1, name: '牛乳 1L', qty: '1本', checked: false },
+        { id: 2, name: '卵 10個入', qty: '1パック', checked: true }
+      ]);
+      const [newItemName, setNewItemName] = useState('');
+      const [newItemQty, setNewItemQty] = useState('');
+      const [selectedFlyer, setSelectedFlyer] = useState('hokuren');
+
+      const flyers = [
+        { id: 'hokuren', name: 'ホクレン' },
+        { id: 'trial', name: 'トライアル' },
+        { id: 'satsudora', name: 'サツドラ' },
+        { id: 'lucky', name: 'ラッキー' }
+      ];
+
+      const handleAddItem = () => {
+        if (!newItemName.trim()) return;
+        setShoppingItems([...shoppingItems, {
+          id: Date.now(),
+          name: newItemName,
+          qty: newItemQty,
+          checked: false
+        }]);
+        setNewItemName('');
+        setNewItemQty('');
+      };
+
+      const handleToggleCheck = (id) => {
+        setShoppingItems(shoppingItems.map(item =>
+          item.id === id ? { ...item, checked: !item.checked } : item
+        ));
+      };
+
+      const handleDeleteItem = (id) => {
+        setShoppingItems(shoppingItems.filter(item => item.id !== id));
+      };
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 h-full p-4 md:p-6 pb-28 md:pb-6 w-full max-w-[1600px] mx-auto overflow-y-auto hide-scrollbar">
+          
+          {/* 左側：お買い物リスト */}
+          <div className="lg:col-span-4 h-[800px] lg:h-full bg-white rounded-3xl border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.02)] flex flex-col overflow-hidden hover:shadow-[0_8px_32px_rgba(0,0,0,0.04)] transition-all">
+            <div className="p-5 border-b border-slate-100 bg-emerald-50/30 flex items-center justify-between">
+              <h2 className="text-xl font-black text-slate-800 tracking-tight flex items-center gap-2">
+                <span className="text-2xl drop-shadow-sm">🛒</span> SHOPPING LIST
+              </h2>
+            </div>
+            
+            <div className="p-5 flex flex-col gap-5 flex-1 overflow-hidden">
+              {/* 入力エリア */}
+              <div className="flex bg-slate-100/80 rounded-2xl p-2 gap-2 shadow-inner border border-slate-200/50">
+                <div className="flex flex-1 bg-transparent divide-x divide-slate-300/50">
+                  <input
+                    type="text"
+                    placeholder="買うもの..."
+                    value={newItemName}
+                    onChange={(e) => setNewItemName(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleAddItem()}
+                    className="w-full bg-transparent px-3 py-2 text-slate-700 font-bold focus:outline-none placeholder-slate-400 text-sm xl:text-base"
+                  />
+                  <input
+                    type="text"
+                    placeholder="個数/量"
+                    value={newItemQty}
+                    onChange={(e) => setNewItemQty(e.target.value)}
+                    onKeyDown={(e) => e.key === 'Enter' && handleAddItem()}
+                    className="w-24 shrink-0 bg-transparent px-3 py-2 text-slate-700 font-bold focus:outline-none placeholder-slate-400 text-sm xl:text-base text-center"
+                  />
+                </div>
+                <button
+                  onClick={handleAddItem}
+                  disabled={!newItemName.trim()}
+                  className="bg-gradient-to-br from-orange-400 to-coral-500 hover:from-orange-500 hover:to-coral-600 disabled:opacity-50 disabled:cursor-not-allowed text-white w-12 rounded-xl flex items-center justify-center font-bold text-xl transition-all shadow-sm hover:shadow-md shrink-0"
+                  style={{ backgroundImage: 'linear-gradient(to bottom right, #fb923c, #fb7185)' }}
+                >
+                  ＋
+                </button>
+              </div>
+
+              {/* リストエリア */}
+              <div className="flex-1 overflow-y-auto hide-scrollbar flex flex-col gap-1 pr-1">
+                {shoppingItems.length === 0 ? (
+                  <div className="h-full flex items-center justify-center text-slate-400 font-bold text-sm">
+                    リストは空です
+                  </div>
+                ) : (
+                  shoppingItems.map(item => (
+                    <div
+                      key={item.id}
+                      className={`flex items-center justify-between p-3.5 rounded-2xl transition-all group ${
+                        item.checked ? 'bg-slate-50 opacity-60' : 'bg-white hover:bg-slate-50 border border-slate-100/0 hover:border-slate-100 shadow-sm'
+                      }`}
+                    >
+                      <div className="flex items-center gap-4 flex-1 overflow-hidden">
+                        <div className="flex-1 min-w-0">
+                          <p className={`font-bold text-base truncate ${item.checked ? 'text-slate-400 line-through decoration-2' : 'text-slate-700'}`}>
+                            {item.name}
+                          </p>
+                        </div>
+                        <div className="w-16 shrink-0 text-right pr-2">
+                          <p className={`font-bold text-sm ${item.checked ? 'text-slate-400 line-through' : 'text-slate-500'}`}>
+                            {item.qty}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0 ml-2">
+                        {/* カスタムチェックボックス */}
+                        <button
+                          onClick={() => handleToggleCheck(item.id)}
+                          className={`w-7 h-7 rounded-[8px] border-2 flex items-center justify-center transition-all ${
+                            item.checked 
+                              ? 'bg-blue-500 border-blue-500 text-white' 
+                              : 'bg-white border-slate-300 text-transparent hover:border-blue-400'
+                          }`}
+                        >
+                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                          </svg>
+                        </button>
+                        
+                        {/* ゴミ箱 */}
+                        <button
+                          onClick={() => handleDeleteItem(item.id)}
+                          className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:bg-red-50 hover:text-red-500 transition-colors"
+                        >
+                          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* 右側：チラシビューア */}
+          <div className="lg:col-span-8 h-[800px] lg:h-full flex flex-col gap-4">
+            {/* スーパータブ */}
+            <div className="bg-white/80 backdrop-blur-md rounded-2xl p-1.5 flex gap-1 shadow-sm border border-slate-200/60 self-start shrink-0 overflow-x-auto hide-scrollbar max-w-full">
+              {flyers.map(f => (
+                <button
+                  key={f.id}
+                  onClick={() => setSelectedFlyer(f.id)}
+                  className={`px-6 py-2.5 rounded-xl font-bold text-sm whitespace-nowrap transition-all ${
+                    selectedFlyer === f.id
+                      ? 'bg-white text-slate-800 shadow-[0_2px_8px_rgba(0,0,0,0.08)]'
+                      : 'text-slate-500 hover:text-slate-700 hover:bg-white/50'
+                  }`}
+                >
+                  {f.name}
+                </button>
+              ))}
+            </div>
+
+            {/* チラシプレースホルダー */}
+            <div className="flex-1 bg-white rounded-3xl border border-slate-100 shadow-[0_4px_24px_rgba(0,0,0,0.02)] relative overflow-hidden flex flex-col items-center justify-center group hover:shadow-[0_8px_32px_rgba(0,0,0,0.04)] transition-all">
+              <div className="absolute inset-0 bg-slate-50/50 flex flex-col items-center justify-center gap-4 z-0">
+                 <div className="text-slate-300 font-extrabold text-6xl tracking-widest drop-shadow-sm group-hover:scale-105 transition-transform duration-500">
+                   チラシ
+                 </div>
+                 <p className="text-slate-400 font-medium text-sm">（※後ほどここに {flyers.find(f => f.id === selectedFlyer)?.name} のWebページが埋め込まれます）</p>
+              </div>
+              
+              {/* iframe は URLが設定されたらここに配置します */}
+              {/* <iframe src={flyerUrl} className="w-full h-full absolute inset-0 z-10 border-0" /> */}
+            </div>
+          </div>
+          
+        </div>
+      );
+    };
+
+    const NextTransitWidget = () => {
+      const [time, setTime] = useState(new Date());
+
+      useEffect(() => {
+        const timer = setInterval(() => setTime(new Date()), 1000);
+        return () => clearInterval(timer);
+      }, []);
+
+      // ダミー時刻表（※実際のダイヤの数件をサンプリング）
+      const jrSchedule = [
+        { hour: 6, min: 14, dest: '小樽' }, { hour: 6, min: 45, dest: '札幌' },
+        { hour: 7, min: 10, dest: '小樽' }, { hour: 7, min: 30, dest: '札幌' },
+        { hour: 8, min: 5, dest: '小樽' }, { hour: 8, min: 20, dest: '新千歳空港' },
+        { hour: 9, min: 0, dest: '小樽' }, { hour: 9, min: 15, dest: '江別' },
+        // 直近のテスト時間が表示されるように動的にダミーデータ追加
+        { hour: time.getHours(), min: time.getMinutes() + 15, dest: 'ﾃｽﾄ行 ❶' },
+        { hour: time.getHours(), min: time.getMinutes() + 45, dest: 'ﾃｽﾄ行 ❷' },
+        { hour: time.getHours() + 1, min: 10, dest: 'ﾃｽﾄ行 ❸' },
+      ];
+
+      const busSchedule = [
+        { hour: 6, min: 25, dest: '小樽駅前' }, { hour: 7, min: 15, dest: '小樽駅前' },
+        { hour: 8, min: 0, dest: '小樽駅前' }, { hour: 8, min: 40, dest: '小樽駅前' },
+        // 直近のテスト時間が表示されるように動的にダミーデータ追加
+        { hour: time.getHours(), min: time.getMinutes() + 5, dest: 'ﾃｽﾄ行 ❶' },
+        { hour: time.getHours(), min: time.getMinutes() + 30, dest: 'ﾃｽﾄ行 ❷' },
+        { hour: time.getHours() + 1, min: 0, dest: 'ﾃｽﾄ行 ❸' },
+      ];
+
+      const getNextDepartures = (schedule) => {
+         const nowMins = time.getHours() * 60 + time.getMinutes();
+         return schedule
+           .map(s => ({ ...s, totalMins: s.hour * 60 + s.min }))
+           .filter(s => s.totalMins > nowMins)
+           .sort((a, b) => a.totalMins - b.totalMins)
+           .slice(0, 3);
+      };
+
+      const nextJr = getNextDepartures(jrSchedule);
+      const nextBus = getNextDepartures(busSchedule);
+
+      const formatMinDiff = (totalMins) => {
+         const nowMins = time.getHours() * 60 + time.getMinutes();
+         const diff = totalMins - nowMins;
+         if (diff < 60) return `あと ${diff} 分`;
+         const h = Math.floor(diff / 60);
+         const m = diff % 60;
+         return `あと ${h}時間${m}分`;
+      };
+
+      const renderSchedule = (title, icon, data, colorClass) => (
+        <div className={`bg-white rounded-3xl p-5 shadow-sm border border-slate-100 h-full flex flex-col hover:border-${colorClass}-300 transition-colors`}>
+            <h2 className={`text-base font-bold text-slate-700 flex items-center gap-2 mb-4 pb-2 border-b border-slate-100`}>
+               <span className={`text-${colorClass}-500 text-xl`}>{icon}</span> {title}
+            </h2>
+            {data.length > 0 ? (
+               <ul className="flex flex-col gap-3">
+                 {data.map((d, i) => (
+                   <li key={i} className={`flex justify-between items-center p-3 rounded-2xl transition-colors ${i === 0 ? `bg-${colorClass}-50 border border-${colorClass}-100` : 'bg-slate-50'}`}>
+                     <div className="flex items-end gap-3">
+                       <span className="text-2xl lg:text-3xl font-black tabular-nums tracking-tighter text-slate-800 leading-none">
+                         {String(d.hour).padStart(2,'0')}:{String(d.min).padStart(2,'0')}
+                       </span>
+                       <span className="text-sm lg:text-base font-bold text-slate-500 mb-0.5">{d.dest}</span>
+                     </div>
+                     <div className={`font-black text-sm md:text-base ${i === 0 ? `text-${colorClass}-600` : 'text-slate-400'}`}>
+                       {formatMinDiff(d.totalMins)}
+                     </div>
+                   </li>
+                 ))}
+               </ul>
+            ) : (
+               <p className="text-slate-400 text-sm text-center py-6">本日の運行は終了しました</p>
+            )}
+        </div>
+      );
+
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full p-4 md:p-6 pb-28 md:pb-6 w-full max-w-[1200px] mx-auto overflow-y-auto hide-scrollbar">
+           {renderSchedule('JR 朝里駅 (次の発車)', '🚆', nextJr, 'blue')}
+           {renderSchedule('自動車学校前 (次の発車)', '🚌', nextBus, 'orange')}
+        </div>
+      );
+    };
+
+    const TimetablesTab = () => {
+      return (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 h-full p-4 md:p-6 pb-28 md:pb-6 w-full max-w-[1600px] mx-auto overflow-y-auto hide-scrollbar">
+           <div className="h-[1000px] bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow shrink-0">
+             <TrainTimetable />
+           </div>
+           <div className="h-[1000px] bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow shrink-0">
+             <BusTimetable />
+           </div>
+        </div>
+      );
+    };
+
+    // 今日のTODOミニウィジェット（メインタブ用コンパクト装）
+    const TodayTodoWidget = ({ todosFutari, setTodosFutari, todosBeni, setTodosBeni, todosKou, setTodosKou }) => {
+      const allTodos = [
+        ...todosFutari.filter(t => !t.checked).map(t => ({ ...t, label: 'ふたり', setter: setTodosFutari, all: todosFutari })),
+        ...todosBeni.filter(t => !t.checked).map(t => ({ ...t, label: '紅', setter: setTodosBeni, all: todosBeni })),
+        ...todosKou.filter(t => !t.checked).map(t => ({ ...t, label: '康', setter: setTodosKou, all: todosKou })),
+      ].slice(0, 2);
+
+      const handleToggle = (item) => {
+        item.setter(item.all.map(t => t.id === item.id ? { ...t, checked: true } : t));
+      };
+
+      return (
+        <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-3 flex flex-col gap-2 hover:shadow-md transition-all">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-black text-slate-600 flex items-center gap-1.5">
+              <span>📝</span> 今日のTODO
+            </h3>
+            <span className="text-[10px] text-slate-400 font-medium">未完了 {todosFutari.filter(t=>!t.checked).length + todosBeni.filter(t=>!t.checked).length + todosKou.filter(t=>!t.checked).length} 件</span>
+          </div>
+          {allTodos.length === 0 ? (
+            <p className="text-slate-400 text-xs font-bold text-center py-2">🎉 全部完了！</p>
+          ) : (
+            allTodos.map(item => (
+              <div key={item.id} className="flex items-center gap-2 bg-slate-50 rounded-xl px-3 py-2">
+                <button
+                  onClick={() => handleToggle(item)}
+                  className="w-5 h-5 rounded-[5px] border-2 border-slate-300 hover:border-blue-400 flex items-center justify-center text-transparent hover:text-blue-400 transition-all shrink-0"
+                >
+                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                  </svg>
+                </button>
+                <span className="text-xs font-bold text-slate-700 flex-1 truncate">{item.name}</span>
+                <span className="text-[9px] font-bold text-slate-400 bg-slate-200 px-1.5 py-0.5 rounded-full shrink-0">{item.label}</span>
+              </div>
+            ))
+          )}
+        </div>
+      );
+    };
+
+    const MainTab = ({ todosFutari, setTodosFutari, todosBeni, setTodosBeni, todosKou, setTodosKou }) => {
+      return (
+        <div className="flex flex-col gap-3 md:gap-4 h-full p-3 md:p-4 lg:p-6 pb-24 md:pb-6 w-full max-w-[1600px] mx-auto overflow-y-auto md:overflow-hidden hide-scrollbar">
+          
+          {/* ===== モバイル: 縦一列 / デスクトップ: 横並び ===== */}
+
+          {/* 上段: 時計（スマホでは小さく） */}
+          <div className="h-28 md:hidden shrink-0 transition-transform hover:-translate-y-1"><ClockWidget /></div>
+
+          {/* 中段: 週間カレンダー（スマホでも全幅） */}
+          <div className="h-[260px] md:hidden shrink-0 transition-transform hover:-translate-y-1">
+            <WeeklyCalendarWidget />
+          </div>
+
+          {/* エアコン（スマホのみ） */}
+          <div className="h-36 md:hidden shrink-0 transition-transform hover:-translate-y-1"><AirconditionerWidget /></div>
+
+          {/* 天気（スマホのみ位置） */}
+          <div className="h-56 md:hidden shrink-0 z-10 transition-transform hover:-translate-y-1">
+            <WeatherWidget />
+          </div>
+
+          {/* === デスクトップレイアウト（md以上）=== */}
+          <div className="hidden md:flex flex-col gap-4 flex-1 min-h-0">
+
+            {/* 上段: 左列（時計＋エアコン仮） ＋ 右列（週間カレンダー） */}
+            <div className="flex flex-col lg:flex-row gap-4 flex-1 min-h-0">
+
+              {/* 左列: 時計 + エアコン（仮） */}
+              <div className="flex flex-col gap-4 lg:w-[28%] xl:w-1/4 shrink-0 z-10 h-full">
+                <div className="h-28 lg:h-36 shrink-0 transition-transform hover:-translate-y-1"><ClockWidget /></div>
+                <div className="flex-1 min-h-[120px] transition-transform hover:-translate-y-1"><AirconditionerWidget /></div>
+              </div>
+
+              {/* 右列: 週間カレンダー */}
+              <div className="flex-1 h-full min-h-0 overflow-hidden transition-transform hover:-translate-y-1">
+                <WeeklyCalendarWidget />
+              </div>
+
+            </div>
+
+            {/* 下段: 天気 */}
+            <div className="h-44 lg:h-52 shrink-0 z-10 transition-transform hover:-translate-y-1">
+              <WeatherWidget />
+            </div>
+
+          </div>
+
+        </div>
+      );
+    };
+
+    const AppLayout = ({ children, activeTab, setActiveTab }) => {
+      const tabs = [
+        { id: 'main', name: 'メイン', icon: '🏠' },
+        { id: 'timetables', name: '時刻表', icon: '🚆' },
+        { id: 'shopping', name: 'お買物', icon: '🛒' },
+        { id: 'todo', name: 'TODO', icon: '📝' },
+        { id: 'calendar', name: 'カレンダー', icon: '📅' },
+        { id: 'settings', name: '設定', icon: '⚙️' },
+        { id: 'test', name: 'テスト', icon: '🧪' },
+      ];
+
+      return (
+        <div className="flex flex-col h-screen bg-[#F8FAFC] w-full overflow-hidden font-sans">
+          <header className="hidden md:flex bg-white/80 backdrop-blur-md shadow-sm border-b border-slate-200 px-8 py-4 justify-between items-center z-20 sticky top-0">
+            <h1 className="text-2xl font-black text-slate-800 tracking-tight flex items-center gap-2">
+              <span className="text-3xl">🎛️</span>
+              Home<span className="text-blue-600">Dash</span>
+            </h1>
+            <div className="flex gap-2 p-1.5 rounded-2xl bg-slate-100/80 shadow-inner">
+              {tabs.map(tab => (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`px-6 py-2.5 rounded-xl font-bold text-sm transition-all duration-300 flex items-center gap-2 ${activeTab === tab.id
+                      ? 'bg-white text-blue-600 shadow-sm scale-105'
+                      : 'bg-transparent text-slate-500 hover:text-slate-700 hover:bg-white/50'
+                    }`}
+                >
+                  <span className="text-lg">{tab.icon}</span>{tab.name}
+                </button>
+              ))}
+            </div>
+          </header>
+
+          <main className="flex-1 overflow-hidden relative">
+            <div className="absolute inset-0 overflow-y-auto hide-scrollbar scroll-smooth">
+              {children}
+            </div>
+          </main>
+
+          <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-xl shadow-[0_-10px_40px_rgba(0,0,0,0.08)] border-t border-slate-100 z-50 px-6 py-2 pb-safe">
+            <ul className="flex justify-around items-center">
+              {tabs.map(tab => (
+                <li key={tab.id}>
+                  <button
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`flex flex-col items-center justify-center p-2 rounded-xl transition-all duration-300 w-16 ${activeTab === tab.id
+                        ? 'text-blue-600 -translate-y-2'
+                        : 'text-slate-400 hover:text-slate-600'
+                      }`}
+                  >
+                    <span className={`text-2xl mb-1 ${activeTab === tab.id ? 'scale-110 drop-shadow-md' : ''} transition-all`}>{tab.icon}</span>
+                    <span className="text-[10px] font-bold">{tab.name}</span>
+                    <div className={`h-1 w-1 bg-blue-600 rounded-full mt-1 absolute -bottom-2 transition-opacity duration-300 ${activeTab === tab.id ? 'opacity-100' : 'opacity-0'}`}></div>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <style dangerouslySetInnerHTML={{
+            __html: `
+            .hide-scrollbar::-webkit-scrollbar { display: none; }
+            .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+            .pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 0.75rem); }
+          `}} />
+        </div>
+      );
+    };
+
+    const App = () => {
+      const [activeTab, setActiveTab] = useState('main');
+      const [todosFutari, setTodosFutari] = useState([{id: 1, name: '家賃振り込み', checked: false}]);
+      const [todosBeni, setTodosBeni] = useState([{id: 2, name: '美容室予約', checked: false}]);
+      const [todosKou, setTodosKou] = useState([{id: 3, name: '書類提出', checked: true}]);
+
+      return (
+        <AppLayout activeTab={activeTab} setActiveTab={setActiveTab}>
+          {/* Main Tab View */}
+          <div className={`transition-all duration-500 ${activeTab === 'main' ? 'opacity-100 z-10 flex flex-col h-full' : 'opacity-0 hidden'}`}>
+            <MainTab todosFutari={todosFutari} setTodosFutari={setTodosFutari} todosBeni={todosBeni} setTodosBeni={setTodosBeni} todosKou={todosKou} setTodosKou={setTodosKou} />
+          </div>
+
+          {/* Timetables Tab View */}
+          <div className={`transition-all duration-500 ${activeTab === 'timetables' ? 'opacity-100 z-10 flex flex-col h-full' : 'opacity-0 hidden'}`}>
+            <TimetablesTab />
+          </div>
+
+          {/* Shopping List Tab View */}
+          <div className={`transition-all duration-500 ${activeTab === 'shopping' ? 'opacity-100 z-10 flex flex-col h-full' : 'opacity-0 hidden'}`}>
+            <ShoppingListTab />
+          </div>
+
+          {/* TODO List Tab View */}
+          <div className={`transition-all duration-500 ${activeTab === 'todo' ? 'opacity-100 z-10 flex flex-col h-full' : 'opacity-0 hidden'}`}>
+            <TodoListTab todosFutari={todosFutari} setTodosFutari={setTodosFutari} todosBeni={todosBeni} setTodosBeni={setTodosBeni} todosKou={todosKou} setTodosKou={setTodosKou} />
+          </div>
+
+          {/* Calendar Tab View */}
+          <div className={`transition-all duration-500 ${activeTab === 'calendar' ? 'opacity-100 z-10 flex flex-col h-full' : 'opacity-0 hidden'}`}>
+            <div className="h-full w-full max-w-7xl mx-auto p-4 md:p-6 pb-28 md:pb-6">
+              <TimeTreeCalendar />
+            </div>
+          </div>
+
+          {/* Settings Tab View */}
+          <div className={`transition-all duration-500 ${activeTab === 'settings' ? 'opacity-100 z-10 flex flex-col h-full' : 'opacity-0 hidden'}`}>
+            <div className="h-full flex flex-col items-center justify-center text-slate-500 p-6 text-center w-full max-w-7xl mx-auto">
+              <div className="bg-white p-12 rounded-3xl shadow-sm border border-slate-100 max-w-md w-full">
+                <div className="text-6xl mb-6">⚙️</div>
+                <h2 className="text-2xl font-black text-slate-700 mb-3">設定パネル</h2>
+                <p className="text-sm text-slate-500 leading-relaxed mb-6">
+                  ゴミ出しの曜日設定、天気の地域設定、<br />時刻表URLの変更機能などをここに追加予定です。
+                </p>
+                <button className="bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold py-3 px-6 rounded-xl transition-colors w-full">
+                  設定を編集する（準備中）
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Test Tab View */}
+          <div className={`transition-all duration-500 ${activeTab === 'test' ? 'opacity-100 z-10 flex flex-col h-full' : 'opacity-0 hidden'}`}>
+            <NextTransitWidget />
+          </div>
+        </AppLayout>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+
+</html>
