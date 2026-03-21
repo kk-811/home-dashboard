@@ -774,6 +774,7 @@
       const [newItemName, setNewItemName] = useState('');
       const [newItemQty, setNewItemQty] = useState('');
       const [newCategoryName, setNewCategoryName] = useState('');
+      const [catDate, setCatDate] = useState(new Date().toISOString().split('T')[0]);
       const [showAddCategory, setShowAddCategory] = useState(false);
       const [selectedFlyer, setSelectedFlyer] = useState('hokuren');
       
@@ -808,8 +809,7 @@
       };
 
       const handleInsertDate = () => {
-        const now = new Date();
-        const dateStr = `${now.getFullYear()}/${String(now.getMonth() + 1).padStart(2, '0')}/${String(now.getDate()).padStart(2, '0')}`;
+        const dateStr = catDate.replace(/-/g, '/');
         setNewCategoryName(dateStr);
       };
 
@@ -884,22 +884,33 @@
 
               {/* 新規カテゴリ入力 */}
               {showAddCategory && (
-                <div className="flex gap-1 animate-in slide-in-from-top-2 duration-200" onClick={e => e.stopPropagation()}>
-                  <input 
-                    type="text" 
-                    placeholder="カテゴリ名..." 
-                    value={newCategoryName}
-                    onChange={e => setNewCategoryName(e.target.value)}
-                    className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-xs focus:outline-none"
-                    onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
-                  />
-                  <button 
-                    onClick={handleInsertDate} 
-                    className="bg-slate-100 text-slate-600 px-2 py-1 rounded-lg text-[10px] font-bold border border-slate-200 hover:bg-slate-200 shrink-0"
-                  >
-                    📅 日付入力
-                  </button>
-                  <button onClick={handleAddCategory} className="bg-emerald-500 text-white px-3 py-1 rounded-lg text-xs font-bold shrink-0">追加</button>
+                <div className="flex flex-col gap-2 p-3 bg-emerald-50/50 rounded-2xl border border-emerald-100 animate-in slide-in-from-top-2 duration-200" onClick={e => e.stopPropagation()}>
+                  <div className="flex gap-1">
+                    <input 
+                      type="text" 
+                      placeholder="カテゴリ名（手入力）" 
+                      value={newCategoryName}
+                      onChange={e => setNewCategoryName(e.target.value)}
+                      className="flex-1 border border-slate-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-300"
+                      onKeyDown={e => e.key === 'Enter' && handleAddCategory()}
+                    />
+                    <button onClick={handleAddCategory} className="bg-emerald-500 text-white px-4 py-1.5 rounded-lg text-xs font-bold hover:bg-emerald-600 transition-colors">追加</button>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1 border-t border-emerald-100/50">
+                    <span className="text-[10px] font-bold text-slate-400 shrink-0">または日付を選択:</span>
+                    <input 
+                      type="date" 
+                      value={catDate} 
+                      onChange={e => setCatDate(e.target.value)}
+                      className="flex-1 border border-slate-200 rounded-lg px-2 py-1 text-[10px] focus:outline-none"
+                    />
+                    <button 
+                      onClick={handleInsertDate} 
+                      className="bg-white text-emerald-600 px-3 py-1 rounded-lg text-[10px] font-bold border border-emerald-200 hover:bg-emerald-50 transition-colors shrink-0"
+                    >
+                      📅 この日付で作成
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -1132,6 +1143,305 @@
       );
     };
 
+    // ==========================================
+    // 9. Document Management (文書管理)
+    // ==========================================
+    const DocumentManagementTab = () => {
+      const SHEET_ID = '1fcmLO_2BixAdYuvncMosPQQLFavArXUgIW101fMIiSA';
+      const GAS_URL = 'https://script.google.com/macros/s/AKfycbwub82-0Q6Ng7aRblX1RYdWmEP3ALKEXpXQKOjNCl0ddhZxjmnLqMm5_VPSl2VUMzk/exec';
+      
+      const [docs, setDocs] = useState([]);
+      const [loading, setLoading] = useState(true);
+      const [viewMode, setViewMode] = useState('list'); // 'list', 'input', 'edit'
+      const [searchQuery, setSearchQuery] = useState('');
+      const [formData, setFormData] = useState({ No: '', 書類名: '', カテゴリ: 'その他', 保証期限: '', メモ: '' });
+      const [status, setStatus] = useState({ type: '', msg: '' });
+
+      const fetchData = () => {
+        setLoading(true);
+        const callbackName = 'cb_' + Date.now();
+        window[callbackName] = (res) => {
+          try {
+            const rows = res.table.rows;
+            const data = rows.map(r => ({
+              No: r.c[0]?.v || '',
+              書類名: r.c[1]?.v || '',
+              登録日: r.c[2]?.f || r.c[2]?.v || '',
+              カテゴリ: r.c[3]?.v || '',
+              保証期限: r.c[4]?.f || r.c[4]?.v || '',
+              メモ: r.c[5]?.v || ''
+            }));
+            setDocs(data);
+          } catch (e) { console.error(e); }
+          finally { setLoading(false); delete window[callbackName]; }
+        };
+        const script = document.createElement('script');
+        script.src = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json;responseHandler:${callbackName}`;
+        document.body.appendChild(script);
+      };
+
+      useEffect(() => { fetchData(); }, []);
+
+      const handleSave = async (e) => {
+        e.preventDefault();
+        if (!formData.No || !formData.書類名) {
+          alert('Noと書類名は必須です');
+          return;
+        }
+
+        const isUpdate = viewMode === 'edit';
+        
+        // 重複チェック (新規登録時)
+        if (!isUpdate && docs.some(d => d.No.toString() === formData.No.toString())) {
+          alert(`エラー: No. ${formData.No} は既に登録されています`);
+          return;
+        }
+
+        if (!confirm(`${isUpdate ? '更新' : '登録'}してもよろしいですか？`)) return;
+
+        setStatus({ type: 'loading', msg: '保存中...' });
+        
+        try {
+          const payload = {
+            action: isUpdate ? 'update' : 'add',
+            data: {
+              ...formData,
+              登録日: isUpdate ? undefined : new Date().toLocaleDateString('ja-JP')
+            }
+          };
+
+          const res = await fetch(GAS_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            body: JSON.stringify(payload)
+          });
+          
+          setStatus({ type: 'success', msg: '保存しました！' });
+          setTimeout(() => {
+            setStatus({ type: '', msg: '' });
+            setFormData({ No: '', 書類名: '', カテゴリ: 'その他', 保証期限: '', メモ: '' });
+            setViewMode('list');
+            fetchData();
+          }, 1500);
+        } catch (err) {
+          console.error(err);
+          setStatus({ type: 'error', msg: '送信に失敗しました' });
+        }
+      };
+
+      const startEdit = (doc) => {
+        setFormData(doc);
+        setViewMode('edit');
+      };
+
+      const filteredDocs = docs.filter(d => 
+        d.No.toString().includes(searchQuery) || 
+        d.書類名.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        d.メモ.toLowerCase().includes(searchQuery.toLowerCase())
+      ).sort((a, b) => b.No - a.No);
+
+      return (
+        <div className="flex flex-col gap-4 h-full p-4 md:p-6 pb-32 md:pb-6 w-full max-w-[1200px] mx-auto overflow-hidden">
+          <div className="flex justify-between items-center shrink-0">
+            <h2 className="text-2xl md:text-3xl font-black text-slate-800 tracking-tight flex items-center gap-2">
+              <span className="text-3xl">📄</span> 文書管理
+            </h2>
+            <div className="flex gap-2">
+              <button 
+                onClick={() => setViewMode('list')}
+                className={`px-4 py-2 rounded-xl font-bold text-sm transition-all ${viewMode === 'list' ? 'bg-slate-800 text-white shadow-md' : 'bg-white text-slate-500 hover:bg-slate-50'}`}
+              >
+                一覧・検索
+              </button>
+              <button 
+                onClick={() => { setViewMode('input'); setFormData({ No: '', 書類名: '', カテゴリ: 'その他', 保証期限: '', メモ: '' }); }}
+                className={`px-4 py-2 rounded-xl font-bold text-sm transition-all ${viewMode === 'input' ? 'bg-blue-600 text-white shadow-md' : 'bg-white text-slate-500 hover:bg-slate-50'}`}
+              >
+                新規入力
+              </button>
+            </div>
+          </div>
+
+          <div className="flex-1 bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden flex flex-col relative">
+            {status.msg && (
+              <div className={`absolute top-4 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-2xl shadow-xl font-bold text-sm animate-in fade-in slide-in-from-top-4 ${status.type === 'success' ? 'bg-emerald-500 text-white' : status.type === 'error' ? 'bg-red-500 text-white' : 'bg-blue-500 text-white'}`}>
+                {status.type === 'loading' && <span className="inline-block animate-spin mr-2">⏳</span>}
+                {status.msg}
+              </div>
+            )}
+
+            {viewMode === 'list' ? (
+              <div className="flex flex-col h-full">
+                <div className="p-4 border-b border-slate-100 bg-slate-50/50 flex gap-2">
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">🔍</span>
+                    <input 
+                      type="text" 
+                      placeholder="No、書類名、メモで検索..." 
+                      className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm font-medium"
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+                  <button onClick={fetchData} className="p-2.5 rounded-2xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-500 transition-colors">
+                    🔄
+                  </button>
+                </div>
+
+                <div className="flex-1 overflow-y-auto hide-scrollbar">
+                  {loading ? (
+                    <div className="h-full flex items-center justify-center text-slate-400 font-bold animate-pulse">読み込み中...</div>
+                  ) : filteredDocs.length === 0 ? (
+                    <div className="h-full flex flex-col items-center justify-center text-slate-300 gap-2">
+                      <span className="text-5xl">📁</span>
+                      <p className="font-bold">書類が見つかりません</p>
+                    </div>
+                  ) : (
+                    <table className="w-full text-left border-collapse">
+                      <thead className="sticky top-0 bg-white/95 backdrop-blur-md z-10 shadow-sm">
+                        <tr className="text-[10px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-100">
+                          <th className="px-4 py-3 w-16">No</th>
+                          <th className="px-4 py-3">書類名 / カテゴリ</th>
+                          <th className="px-4 py-3 hidden md:table-cell">登録日</th>
+                          <th className="px-4 py-3">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-50">
+                        {filteredDocs.map(doc => (
+                          <tr key={doc.No} className="hover:bg-slate-50/80 transition-colors group">
+                            <td className="px-4 py-4">
+                              <span className="inline-block px-2 py-1 rounded-lg bg-slate-100 text-slate-700 font-black text-xs">#{doc.No}</span>
+                            </td>
+                            <td className="px-4 py-4">
+                              <div className="font-bold text-slate-800 text-sm mb-0.5">{doc.書類名}</div>
+                              <div className="flex gap-2 items-center">
+                                <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md border ${
+                                  doc.カテゴリ === '保証書' ? 'bg-orange-50 text-orange-600 border-orange-100' :
+                                  doc.カテゴリ === '契約書' ? 'bg-blue-50 text-blue-600 border-blue-100' :
+                                  doc.カテゴリ === '医療' ? 'bg-rose-50 text-rose-600 border-rose-100' :
+                                  'bg-slate-50 text-slate-500 border-slate-100'
+                                }`}>{doc.カテゴリ}</span>
+                                {doc.保証期限 && <span className="text-[9px] text-red-400 font-bold">期限: {doc.保証期限}</span>}
+                              </div>
+                            </td>
+                            <td className="px-4 py-4 hidden md:table-cell">
+                              <span className="text-xs text-slate-400 font-medium">{doc.登録日}</span>
+                            </td>
+                            <td className="px-4 py-4">
+                              <button 
+                                onClick={() => startEdit(doc)}
+                                className="text-blue-500 hover:text-blue-700 font-bold text-xs bg-blue-50 px-3 py-1.5 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                              >
+                                修正
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="p-6 md:p-8 overflow-y-auto hide-scrollbar">
+                <form onSubmit={handleSave} className="max-w-xl mx-auto space-y-6">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="space-y-2">
+                      <label className="text-xs font-black text-slate-500 flex items-center gap-1.5 ml-1">
+                        通し番号 (No) <span className="text-red-500">*</span>
+                      </label>
+                      <input 
+                        type="number" 
+                        required
+                        disabled={viewMode === 'edit'}
+                        placeholder="001"
+                        className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold disabled:bg-slate-50 disabled:text-slate-400"
+                        value={formData.No}
+                        onChange={e => setFormData({ ...formData, No: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label className="text-xs font-black text-slate-500 flex items-center gap-1.5 ml-1">
+                        カテゴリ
+                      </label>
+                      <select 
+                        className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold text-slate-700"
+                        value={formData.カテゴリ}
+                        onChange={e => setFormData({ ...formData, カテゴリ: e.target.value })}
+                      >
+                        <option value="保証書">保証書</option>
+                        <option value="契約書">契約書</option>
+                        <option value="医療">医療</option>
+                        <option value="その他">その他</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-black text-slate-500 flex items-center gap-1.5 ml-1">
+                      書類名 <span className="text-red-500">*</span>
+                    </label>
+                    <input 
+                      type="text" 
+                      required
+                      placeholder="例：冷蔵庫の保証書"
+                      className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold"
+                      value={formData.書類名}
+                      onChange={e => setFormData({ ...formData, 書類名: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div className="space-y-2">
+                      <label className="text-xs font-black text-slate-500 flex items-center gap-1.5 ml-1">
+                        保証期限 (任意)
+                      </label>
+                      <input 
+                        type="date" 
+                        className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold"
+                        value={formData.保証期限}
+                        onChange={e => setFormData({ ...formData, 保証期限: e.target.value })}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label className="text-xs font-black text-slate-500 flex items-center gap-1.5 ml-1">
+                      メモ (任意)
+                    </label>
+                    <textarea 
+                      rows="3"
+                      placeholder="保管場所詳細など..."
+                      className="w-full px-4 py-3 rounded-2xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-blue-500 font-bold"
+                      value={formData.メモ}
+                      onChange={e => setFormData({ ...formData, メモ: e.target.value })}
+                    />
+                  </div>
+
+                  <div className="pt-4 flex gap-4">
+                    <button 
+                      type="button"
+                      onClick={() => setViewMode('list')}
+                      className="flex-1 py-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold transition-all"
+                    >
+                      キャンセル
+                    </button>
+                    <button 
+                      type="submit"
+                      disabled={status.type === 'loading'}
+                      className="flex-[2] py-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold shadow-lg shadow-blue-200 transition-all disabled:opacity-50"
+                    >
+                      {viewMode === 'edit' ? '修正内容を保存' : '新しく登録する'}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
+          </div>
+        </div>
+      );
+    };
+
     // 今日のTODOミニウィジェット（メインタブ用コンパクト装）
     const TodayTodoWidget = ({ todosFutari, setTodosFutari, todosBeni, setTodosBeni, todosKou, setTodosKou }) => {
       const allTodos = [
@@ -1229,6 +1539,7 @@
     const AppLayout = ({ children, activeTab, setActiveTab }) => {
       const tabs = [
         { id: 'main', name: 'メイン', icon: '🏠' },
+        { id: 'documents', name: '文書管理', icon: '📄' },
         { id: 'timetables', name: '時刻表', icon: '🚆' },
         { id: 'shopping', name: 'お買物', icon: '🛒' },
         { id: 'todo', name: 'TODO', icon: '📝' },
@@ -1326,6 +1637,11 @@
           {/* Shopping List Tab View */}
           <div className={`transition-all duration-500 ${activeTab === 'shopping' ? 'opacity-100 z-10 flex flex-col h-full' : 'opacity-0 hidden'}`}>
             <ShoppingListTab />
+          </div>
+
+          {/* Document Management Tab View */}
+          <div className={`transition-all duration-500 ${activeTab === 'documents' ? 'opacity-100 z-10 flex flex-col h-full' : 'opacity-0 hidden'}`}>
+            <DocumentManagementTab />
           </div>
 
           {/* TODO List Tab View */}
